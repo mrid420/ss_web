@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Snakespeare</title>
+  <link rel="stylesheet" href="game.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="playfield"></canvas>
+
+    <div id="hud" class="hidden">
+      <div class="hud-top">
+        <button type="button" id="boost-btn" class="hud-btn" title="Shift">boost</button>
+        <div id="top-meter"></div>
+        <button type="button" id="hint-btn" class="hud-btn" title="H">hint</button>
+      </div>
+      <div id="hint-line" class="hidden"></div>
+      <div class="hud-bottom">
+        <button type="button" id="pause-btn" class="hud-btn" title="P">pause</button>
+        <div id="score-line">0</div>
+        <button type="button" id="purge-btn" class="hud-btn" title="Q">purge</button>
+      </div>
+    </div>
+
+    <div id="start" class="panel">
+      <div class="start-art" aria-hidden="true">snakespeare</div>
+      <h1>Snakespeare</h1>
+      <p class="tag">A word-slithering game</p>
+      <div class="modes">
+        <button type="button" data-mode="dailyWord">Daily Word</button>
+        <button type="button" data-mode="classic">Classic</button>
+        <button type="button" data-mode="timeAttack">Time Attack</button>
+      </div>
+      <p class="help">
+        Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys.<br />
+        <kbd>Shift</kbd> boost · <kbd>Space</kbd> brake · <kbd>H</kbd> hint · <kbd>Q</kbd> purge · <kbd>P</kbd> pause
+      </p>
+    </div>
+
+    <div id="pause" class="panel hidden">
+      <h2>Paused</h2>
+      <button type="button" id="resume-btn">Resume</button>
+      <button type="button" id="pause-home-btn" class="ghost">Home</button>
+    </div>
+
+    <div id="over" class="panel hidden">
+      <p id="epitaph"></p>
+      <p id="over-score"></p>
+      <button type="button" id="retry-btn">Play again</button>
+      <button type="button" id="over-home-btn" class="ghost">Home</button>
+    </div>
+  </div>
+
+  <script src="data.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
