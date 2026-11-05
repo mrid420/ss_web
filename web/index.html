@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Snakespeare</title>
-  <link rel="stylesheet" href="game.css" />
+  <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="stylesheet" href="game.css?v=7" />
 </head>
 <body>
   <div id="app">
@@ -24,19 +25,80 @@
       </div>
     </div>
 
-    <div id="start" class="panel">
-      <div class="start-art" aria-hidden="true">snakespeare</div>
-      <h1>Snakespeare</h1>
-      <p class="tag">A word-slithering game</p>
-      <div class="modes">
-        <button type="button" data-mode="dailyWord">Daily Word</button>
-        <button type="button" data-mode="classic">Classic</button>
-        <button type="button" data-mode="timeAttack">Time Attack</button>
+    <div id="start" class="panel start-panel">
+      <div class="start-stack">
+        <div class="start-menu">
+          <div id="start-root" data-screen="root">
+            <button type="button" class="text-btn" data-open="modes">play</button>
+            <button type="button" class="text-btn" data-open="score">score</button>
+            <button type="button" class="text-btn" data-open="tutorial">tutorial</button>
+            <button type="button" class="text-btn" data-open="settings">settings</button>
+          </div>
+          <div id="start-modes" class="hidden" data-screen="modes">
+            <button type="button" class="text-btn" data-mode="dailyWord">daily</button>
+            <button type="button" class="text-btn" data-mode="classic">classic</button>
+            <button type="button" class="text-btn" data-mode="timeAttack">time attack</button>
+            <button type="button" class="text-btn back" data-open="root">back</button>
+          </div>
+          <div id="start-score" class="hidden" data-screen="score">
+            <p class="menu-title">leaderboard</p>
+            <div id="score-table" class="score-table"></div>
+            <button type="button" class="text-btn back" data-open="root">back</button>
+          </div>
+          <div id="start-tutorial" class="hidden" data-screen="tutorial">
+            <button type="button" class="text-btn" data-open="howto">how to play</button>
+            <button type="button" class="text-btn" data-open="rules">rules &amp; scores</button>
+            <button type="button" class="text-btn back" data-open="root">back</button>
+          </div>
+          <div id="start-howto" class="hidden" data-screen="howto">
+            <button type="button" class="text-btn" data-howto="dailyWord">daily</button>
+            <button type="button" class="text-btn" data-howto="classic">classic</button>
+            <button type="button" class="text-btn" data-howto="timeAttack">time attack</button>
+            <button type="button" class="text-btn back" data-open="tutorial">back</button>
+          </div>
+          <div id="start-howto-detail" class="hidden" data-screen="howto-detail">
+            <p id="howto-copy" class="rules-copy"></p>
+            <button type="button" class="text-btn" id="howto-start">start</button>
+            <button type="button" class="text-btn back" data-open="howto">back</button>
+          </div>
+          <div id="start-rules" class="hidden" data-screen="rules">
+            <button type="button" class="text-btn" data-rules="dailyWord">daily</button>
+            <button type="button" class="text-btn" data-rules="classic">classic</button>
+            <button type="button" class="text-btn" data-rules="timeAttack">time attack</button>
+            <button type="button" class="text-btn back" data-open="tutorial">back</button>
+          </div>
+          <div id="start-rules-detail" class="hidden" data-screen="rules-detail">
+            <p id="rules-copy" class="rules-copy"></p>
+            <button type="button" class="text-btn back" data-open="rules">back</button>
+          </div>
+          <div id="start-settings" class="hidden" data-screen="settings">
+            <p class="menu-title">speed</p>
+            <div class="speed-row">
+              <input type="range" id="speed-slider" min="100" max="220" step="1" />
+              <span id="speed-value"></span>
+            </div>
+            <button type="button" class="text-btn" data-open="themes">color themes</button>
+            <div class="toggle-row">
+              <span>music</span>
+              <button type="button" id="music-toggle" class="check-btn" aria-label="music"></button>
+            </div>
+            <div class="toggle-row">
+              <span>sfx</span>
+              <button type="button" id="sfx-toggle" class="check-btn" aria-label="sfx"></button>
+            </div>
+            <a class="text-btn" href="https://www.snakespeare.xyz/privacy" target="_blank" rel="noopener">privacy</a>
+            <a class="text-btn" href="https://www.snakespeare.xyz/terms" target="_blank" rel="noopener">terms</a>
+            <button type="button" class="text-btn back" data-open="root">back</button>
+          </div>
+          <div id="start-themes" class="hidden" data-screen="themes">
+            <div class="toggle-row">
+              <span>invert colors</span>
+              <button type="button" id="invert-toggle" class="check-btn" aria-label="invert colors"></button>
+            </div>
+            <button type="button" class="text-btn back" data-open="settings">back</button>
+          </div>
+        </div>
       </div>
-      <p class="help">
-        Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrow keys.<br />
-        <kbd>Shift</kbd> boost · <kbd>Space</kbd> brake · <kbd>H</kbd> hint · <kbd>Q</kbd> purge · <kbd>P</kbd> pause
-      </p>
     </div>
 
     <div id="pause" class="panel hidden">
@@ -54,6 +116,6 @@
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js"></script>
+  <script src="game.js?v=42"></script>
 </body>
 </html>

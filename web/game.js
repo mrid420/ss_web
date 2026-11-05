@@ -2,9 +2,14 @@
   const PI = Math.PI;
   const TAU = PI * 2;
   const ALPHABET = "abcdefghijklmnopqrstuvwxyz".split("");
-  const FONT_NAME = '"Helvetica Neue", Helvetica, Arial, sans-serif';
-  const INK = "#ffffff";
-  const CANVAS_COLOR = "#010101";
+  const FONT_NAME = 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif';
+  let INK = "#ffffff";
+  let CANVAS_COLOR = "#010101";
+  const SETTINGS_KEY = "snakespeare.settings";
+  const SCORES_KEY = "snakespeare.scores";
+  const CAREER_KEY = "snakespeare.careerScore";
+  const SPEED_MIN = 100;
+  const SPEED_MAX = 220;
   const AUDIO_BASE = "assets/audio/";
   const LOOP_VOLUME = 0.45;
   const HINT_MUSIC_RATE = 0.5;
@@ -167,6 +172,645 @@
       const w = this.ctx.measureText(ch).width;
       this.cache.set(key, w);
       return w;
+    }
+  }
+
+  class MarqueeLayout {
+    constructor(word, size, measure, verticalOffset, fontSize, hole, stackReach = 0) {
+      this.word = word;
+      this.size = size;
+      this.fontSize = fontSize;
+      this.hole = hole;
+      this.waveAmplitude = 14;
+      this.wavePeriod = 5.5;
+      this.advances = [...word].map((ch) => measure.width(ch, fontSize));
+      this.cycleLength = this.advances.reduce((sum, w) => sum + w, 0);
+      const cx = hole?.cx ?? 0;
+      const cy = hole?.cy ?? 0;
+      const radians = (MarqueeLayout.pathRotation * PI) / 180;
+      const segments = MarqueeLayout.rotateSegments(
+        MarqueeLayout.makePath(),
+        cx,
+        cy,
+        MarqueeLayout.pathRotation
+      );
+      const base = MarqueeLayout.sample(segments);
+      const bent = MarqueeLayout.bendAroundHole(base, hole);
+      const start = MarqueeLayout.rotatePoint(MarqueeLayout.pathStart, cx, cy, radians);
+      const end = MarqueeLayout.rotatePoint(MarqueeLayout.pathEnd, cx, cy, radians);
+      const withEnds = MarqueeLayout.attachEnds(bent, start, end);
+      const offsetSamples = MarqueeLayout.offset(withEnds, verticalOffset, stackReach, fontSize);
+      const lead = Math.max(size.w, Math.abs(verticalOffset) + fontSize * 1.6);
+      this.samples = MarqueeLayout.extendEnds(offsetSamples, lead);
+      this.pathLength = this.samples.length ? this.samples[this.samples.length - 1].length : 0;
+      const originalLength = offsetSamples.length ? offsetSamples[offsetSamples.length - 1].length : 0;
+      this.waveStart = lead;
+      this.waveEnd = lead + originalLength;
+    }
+
+    glyphs(shift, time) {
+      if (this.pathLength <= 1 || this.cycleLength <= 1) return [];
+      const copyCount = Math.ceil((this.pathLength + this.cycleLength) / this.cycleLength) + 2;
+      const result = [];
+      for (let copy = -1; copy < copyCount; copy++) {
+        let cursor = 0;
+        const letters = [...this.word];
+        for (let index = 0; index < letters.length; index++) {
+          const advance = this.advances[index];
+          const distance = copy * this.cycleLength + cursor + advance / 2 - shift;
+          cursor += advance;
+          if (distance < 0 || distance > this.pathLength) continue;
+          const pose = this.pose(distance, time);
+          if (!pose) continue;
+          const pad = this.fontSize;
+          if (
+            pose.x < -pad ||
+            pose.x > this.size.w + pad ||
+            pose.y < -pad ||
+            pose.y > this.size.h + pad
+          ) {
+            continue;
+          }
+          if (MarqueeLayout.hitsHole(pose.x, pose.y, this.fontSize * 0.18, this.hole)) continue;
+          if (pose.fit < 0.12) continue;
+          result.push({ ch: letters[index], x: pose.x, y: pose.y, angle: pose.angle });
+        }
+      }
+      return result;
+    }
+
+    pose(distance, time) {
+      const base = this.basePose(distance);
+      if (!base) return null;
+      const inner = Math.max(this.waveEnd - this.waveStart, 1);
+      const u = clamp((distance - this.waveStart) / inner, 0, 1);
+      const envelope = Math.sin(PI * u);
+      const phase = time * (TAU / this.wavePeriod);
+      const wave =
+        Math.sin(u * TAU * 1.15 - phase) * 0.7 + Math.sin(u * TAU * 0.55 + phase * 0.65) * 0.3;
+      const offset = wave * this.waveAmplitude * envelope;
+      const spatial =
+        ((TAU * 1.15) / inner) * Math.cos(u * TAU * 1.15 - phase) * 0.7 +
+        ((TAU * 0.55) / inner) * Math.cos(u * TAU * 0.55 + phase * 0.65) * 0.3;
+      const slope =
+        spatial * this.waveAmplitude * envelope +
+        wave * this.waveAmplitude * Math.cos(PI * u) * (PI / inner);
+      const nx = -Math.sin(base.angle);
+      const ny = Math.cos(base.angle);
+      return {
+        x: base.x + nx * offset,
+        y: base.y + ny * offset,
+        angle: base.angle + Math.atan(slope),
+        fit: base.fit,
+      };
+    }
+
+    basePose(distance) {
+      const samples = this.samples;
+      if (!samples.length) return null;
+      const last = samples[samples.length - 1];
+      if (distance <= 0) return { x: samples[0].x, y: samples[0].y, angle: samples[0].angle, fit: samples[0].fit ?? 1 };
+      if (distance >= last.length) return { x: last.x, y: last.y, angle: last.angle, fit: last.fit ?? 1 };
+      let lo = 0;
+      let hi = samples.length - 1;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (samples[mid].length < distance) lo = mid;
+        else hi = mid;
+      }
+      const a = samples[lo];
+      const b = samples[hi];
+      const span = b.length - a.length;
+      const t = span > 0 ? (distance - a.length) / span : 0;
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        angle: lerpAngle(a.angle, b.angle, t),
+        fit: (a.fit ?? 1) + ((b.fit ?? 1) - (a.fit ?? 1)) * t,
+      };
+    }
+
+    static hitsHole(x, y, radius, hole) {
+      if (!hole) return false;
+      const nearestX = clamp(x, hole.left, hole.right);
+      const nearestY = clamp(y, hole.top, hole.bottom);
+      return hypot(x - nearestX, y - nearestY) < radius;
+    }
+
+    static ellipseRadius(p, hole) {
+      const dx = (p.x - hole.cx) / Math.max(hole.rx, 1);
+      const dy = (p.y - hole.cy) / Math.max(hole.ry, 1);
+      return hypot(dx, dy);
+    }
+
+    static sweepVia(from, to, via) {
+      const norm = (angle) => {
+        let value = angle % TAU;
+        if (value < 0) value += TAU;
+        return value;
+      };
+      const start = norm(from);
+      const end = norm(to);
+      const waypoint = norm(via);
+      const increasing = (end - start + TAU) % TAU;
+      const waypointOnIncreasing = ((waypoint - start + TAU) % TAU) <= increasing + 0.0001;
+      if (waypointOnIncreasing) {
+        return { start, delta: increasing || TAU };
+      }
+      const decreasing = -((start - end + TAU) % TAU);
+      return { start, delta: decreasing || -TAU };
+    }
+
+    static shiftIndexByLength(samples, index, deltaLen) {
+      if (deltaLen < 0) {
+        let remain = -deltaLen;
+        while (index > 0 && remain > 0) {
+          remain -= hypot(samples[index].x - samples[index - 1].x, samples[index].y - samples[index - 1].y);
+          index -= 1;
+        }
+        return index;
+      }
+      let remain = deltaLen;
+      while (index < samples.length - 1 && remain > 0) {
+        remain -= hypot(samples[index + 1].x - samples[index].x, samples[index + 1].y - samples[index].y);
+        index += 1;
+      }
+      return index;
+    }
+
+    static hermite(p0, t0, p1, t1, steps, h0 = 0.42, h1 = 0.42) {
+      const chord = Math.max(hypot(p1.x - p0.x, p1.y - p0.y), 1);
+      const handle0 = chord * h0;
+      const handle1 = chord * h1;
+      const c1 = { x: p0.x + t0.x * handle0, y: p0.y + t0.y * handle0 };
+      const c2 = { x: p1.x - t1.x * handle1, y: p1.y - t1.y * handle1 };
+      const points = [];
+      for (let i = 0; i <= steps; i++) {
+        const t = i / steps;
+        const point = MarqueeLayout.cubic(p0, c1, c2, p1, t);
+        const deriv = MarqueeLayout.cubicDerivative(p0, c1, c2, p1, t);
+        points.push({
+          x: point.x,
+          y: point.y,
+          angle: Math.atan2(deriv.y, deriv.x),
+        });
+      }
+      return points;
+    }
+
+    static ellipsePoint(hole, angle) {
+      return {
+        x: hole.cx + hole.rx * Math.cos(angle),
+        y: hole.cy + hole.ry * Math.sin(angle),
+      };
+    }
+
+    static ellipseTangent(hole, angle, sign) {
+      const dx = -hole.rx * Math.sin(angle);
+      const dy = hole.ry * Math.cos(angle);
+      const mag = Math.max(hypot(dx, dy), 0.0001);
+      const dir = sign < 0 ? -1 : 1;
+      return { x: (dx / mag) * dir, y: (dy / mag) * dir };
+    }
+
+    static projectOut(p, hole) {
+      const r = MarqueeLayout.ellipseRadius(p, hole);
+      if (r >= 1 || r < 1e-6) return p;
+      return {
+        x: hole.cx + (p.x - hole.cx) / r,
+        y: hole.cy + (p.y - hole.cy) / r,
+      };
+    }
+
+    static chaikin(points, rounds) {
+      let pts = points;
+      for (let round = 0; round < rounds; round++) {
+        if (pts.length < 3) break;
+        const next = [pts[0]];
+        for (let i = 0; i < pts.length - 1; i++) {
+          const a = pts[i];
+          const b = pts[i + 1];
+          next.push({ x: a.x * 0.75 + b.x * 0.25, y: a.y * 0.75 + b.y * 0.25 });
+          next.push({ x: a.x * 0.25 + b.x * 0.75, y: a.y * 0.25 + b.y * 0.75 });
+        }
+        next.push(pts[pts.length - 1]);
+        pts = next;
+      }
+      return pts;
+    }
+
+    static respace(points) {
+      const result = [];
+      let length = 0;
+      let prev = null;
+      for (const point of points) {
+        if (prev) {
+          const step = hypot(point.x - prev.x, point.y - prev.y);
+          if (step < 0.35) continue;
+          length += step;
+        }
+        result.push({
+          x: point.x,
+          y: point.y,
+          angle: point.angle || 0,
+          length,
+        });
+        prev = point;
+      }
+      for (let i = 0; i < result.length; i++) {
+        const next = result[Math.min(i + 1, result.length - 1)];
+        const cur = result[i];
+        if (next !== cur) cur.angle = Math.atan2(next.y - cur.y, next.x - cur.x);
+        else if (i > 0) cur.angle = result[i - 1].angle;
+      }
+      return result;
+    }
+
+    static bendAroundHole(samples, hole) {
+      if (!hole || samples.length < 8) return samples;
+      let first = -1;
+      let last = -1;
+      for (let i = 0; i < samples.length; i++) {
+        if (MarqueeLayout.ellipseRadius(samples[i], hole) < 1.15) {
+          if (first < 0) first = i;
+          last = i;
+        }
+      }
+      if (first < 0) return samples;
+      const scale = Math.max(hole.rx, hole.ry);
+      const startIdx = MarqueeLayout.shiftIndexByLength(samples, first, -scale * 0.55);
+      const endIdx = MarqueeLayout.shiftIndexByLength(samples, last, scale * 1.15);
+      if (endIdx - startIdx < 3) return samples;
+
+      const from = samples[startIdx];
+      const to = samples[endIdx];
+      const angleA = Math.atan2((from.y - hole.cy) / hole.ry, (from.x - hole.cx) / hole.rx);
+      const angleB = Math.atan2((to.y - hole.cy) / hole.ry, (to.x - hole.cx) / hole.rx);
+      const sweep = MarqueeLayout.sweepVia(angleA, angleB, -PI / 2);
+      const sign = sweep.delta < 0 ? -1 : 1;
+      const tFrom = { x: Math.cos(from.angle), y: Math.sin(from.angle) };
+      const tTo = { x: Math.cos(to.angle), y: Math.sin(to.angle) };
+      const fractions = [0.18, 0.34, 0.5, 0.64, 0.76, 0.86, 0.94];
+      const nodes = fractions.map((f) => {
+        const angle = sweep.start + sweep.delta * f;
+        return {
+          point: MarqueeLayout.ellipsePoint(hole, angle),
+          tangent: MarqueeLayout.ellipseTangent(hole, angle, sign),
+        };
+      });
+
+      let mid = MarqueeLayout.hermite(from, tFrom, nodes[0].point, nodes[0].tangent, 18);
+      for (let i = 0; i < nodes.length - 1; i++) {
+        mid = mid.concat(
+          MarqueeLayout.hermite(
+            nodes[i].point,
+            nodes[i].tangent,
+            nodes[i + 1].point,
+            nodes[i + 1].tangent,
+            12
+          ).slice(1)
+        );
+      }
+      const lastNode = nodes[nodes.length - 1];
+      mid = mid.concat(
+        MarqueeLayout.hermite(lastNode.point, lastNode.tangent, to, tTo, 28, 0.5, 0.66).slice(1)
+      );
+      const hug = Math.floor(mid.length * 0.72);
+      mid = mid.map((point, i) => (i < hug ? MarqueeLayout.projectOut(point, hole) : point));
+      const smoothed = MarqueeLayout.chaikin(mid, 2).map((point, i, arr) =>
+        i < arr.length * 0.72 ? MarqueeLayout.projectOut(point, hole) : point
+      );
+      const combined = samples.slice(0, startIdx).concat(smoothed, samples.slice(endIdx + 1));
+      MarqueeLayout.relax(
+        combined,
+        startIdx + Math.floor(smoothed.length * 0.58),
+        startIdx + smoothed.length + 14,
+        14,
+        0.55
+      );
+      return MarqueeLayout.respace(combined);
+    }
+
+    static relax(points, from, to, iterations, strength) {
+      const lo = Math.max(from, 1);
+      const hi = Math.min(to, points.length - 2);
+      if (hi - lo < 2) return points;
+      for (let n = 0; n < iterations; n++) {
+        const copy = points.map((p) => ({ x: p.x, y: p.y }));
+        for (let i = lo; i <= hi; i++) {
+          points[i].x = copy[i].x * (1 - strength) + (copy[i - 1].x + copy[i + 1].x) * 0.5 * strength;
+          points[i].y = copy[i].y * (1 - strength) + (copy[i - 1].y + copy[i + 1].y) * 0.5 * strength;
+        }
+      }
+      return points;
+    }
+
+    static pathRotation = 5;
+    static pathStart = { x: -79.9, y: -40 };
+    static pathEnd = { x: 1401.7, y: 971.9 };
+
+    static rotatePoint(p, cx, cy, radians) {
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const cos = Math.cos(radians);
+      const sin = Math.sin(radians);
+      return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+    }
+
+    static attachEnds(samples, start, end) {
+      if (!samples || samples.length < 10) return samples;
+      const i0 = Math.max(3, Math.floor(samples.length * 0.1));
+      const i1 = Math.min(samples.length - 4, Math.floor(samples.length * 0.9));
+      if (i1 - i0 < 4) return samples;
+      const join0 = samples[i0];
+      const join1 = samples[i1];
+      const chord0 = Math.max(hypot(join0.x - start.x, join0.y - start.y), 1);
+      const chord1 = Math.max(hypot(end.x - join1.x, end.y - join1.y), 1);
+      const tStart = { x: (join0.x - start.x) / chord0, y: (join0.y - start.y) / chord0 };
+      const tJoin0 = { x: Math.cos(join0.angle), y: Math.sin(join0.angle) };
+      const tJoin1 = { x: Math.cos(join1.angle), y: Math.sin(join1.angle) };
+      const tEnd = { x: (end.x - join1.x) / chord1, y: (end.y - join1.y) / chord1 };
+      const head = MarqueeLayout.hermite(start, tStart, join0, tJoin0, 24, 0.72, 0.48);
+      const tail = MarqueeLayout.hermite(join1, tJoin1, end, tEnd, 24, 0.48, 0.72);
+      return MarqueeLayout.respace(head.concat(samples.slice(i0 + 1, i1), tail.slice(1)));
+    }
+
+    static rotateSegments(segments, cx, cy, degrees) {
+      const radians = (degrees * PI) / 180;
+      if (!radians) return segments;
+      return segments.map((seg) => ({
+        start: MarqueeLayout.rotatePoint(seg.start, cx, cy, radians),
+        c1: MarqueeLayout.rotatePoint(seg.c1, cx, cy, radians),
+        c2: MarqueeLayout.rotatePoint(seg.c2, cx, cy, radians),
+        end: MarqueeLayout.rotatePoint(seg.end, cx, cy, radians),
+      }));
+    }
+
+    static makePath() {
+      const scale = 0.2;
+      const origin = { x: -80, y: -40 };
+      const mapped = (x, y) => ({ x: origin.x + x * scale, y: origin.y + y * scale });
+      const start = MarqueeLayout.pathStart;
+      const end = MarqueeLayout.pathEnd;
+      const p1 = mapped(1068, 1068.07);
+      const p2 = mapped(3959, 1355.07);
+      const p3 = mapped(5224, 3121.07);
+      return [
+        { start, c1: mapped(41.6628, 298.568), c2: mapped(371.596, 910.468), end: p1 },
+        { start: p1, c1: mapped(1938.5, 1265.07), c2: mapped(3187, 944.068), end: p2 },
+        { start: p2, c1: mapped(4731, 1766.07), c2: mapped(5043.5, 2743.07), end: p3 },
+        { start: p3, c1: mapped(5404.5, 3499.07), c2: mapped(5724.5, 4460.07), end },
+      ];
+    }
+
+    static sample(segments) {
+      const stepsPerSegment = 80;
+      const samples = [];
+      let length = 0;
+      let previous = null;
+      for (const segment of segments) {
+        for (let i = 0; i <= stepsPerSegment; i++) {
+          if (i === 0 && previous) continue;
+          const t = i / stepsPerSegment;
+          const point = MarqueeLayout.cubic(segment.start, segment.c1, segment.c2, segment.end, t);
+          const deriv = MarqueeLayout.cubicDerivative(
+            segment.start,
+            segment.c1,
+            segment.c2,
+            segment.end,
+            t
+          );
+          if (previous) length += hypot(point.x - previous.x, point.y - previous.y);
+          samples.push({ x: point.x, y: point.y, angle: Math.atan2(deriv.y, deriv.x), length });
+          previous = point;
+        }
+      }
+      return samples;
+    }
+
+    static blurSeries(values, passes) {
+      const out = values.slice();
+      for (let n = 0; n < passes; n++) {
+        const copy = out.slice();
+        for (let i = 1; i < out.length - 1; i++) {
+          out[i] = copy[i] * 0.5 + (copy[i - 1] + copy[i + 1]) * 0.25;
+        }
+      }
+      return out;
+    }
+
+    static smoothHeadings(samples, radius) {
+      if (samples.length < 3) return samples;
+      const unwrapped = [];
+      let prev = samples[0].angle;
+      for (let i = 0; i < samples.length; i++) {
+        let angle = samples[i].angle;
+        angle -= TAU * Math.round((angle - prev) / TAU);
+        unwrapped.push(angle);
+        prev = angle;
+      }
+      for (let i = 0; i < samples.length; i++) {
+        let sum = 0;
+        let weight = 0;
+        for (let j = i - radius; j <= i + radius; j++) {
+          if (j < 0 || j >= unwrapped.length) continue;
+          sum += unwrapped[j];
+          weight += 1;
+        }
+        samples[i].angle = sum / Math.max(weight, 1);
+      }
+      return samples;
+    }
+
+    static offset(samples, distance, stackReach = 0, fontSize = 72) {
+      if (Math.abs(distance) <= 0.5 || samples.length < 2) return samples;
+      const reach = Math.max(Math.abs(stackReach) || Math.abs(distance), 1);
+      const sign = distance < 0 ? -1 : 1;
+      const desired = Math.max(fontSize * 0.38, 48);
+      const kappa = new Array(samples.length).fill(0);
+      for (let i = 1; i < samples.length - 1; i++) {
+        const ds = samples[i + 1].length - samples[i - 1].length;
+        if (ds < 0.001) continue;
+        kappa[i] = normAngle(samples[i + 1].angle - samples[i - 1].angle) / ds;
+      }
+      kappa[0] = kappa[1];
+      kappa[kappa.length - 1] = kappa[kappa.length - 2];
+      const smoothK = MarqueeLayout.blurSeries(kappa, 5);
+      const scales = smoothK.map((k) => {
+        if (Math.abs(k) < 1e-5 || k * sign <= 0) return 1;
+        const budget = Math.abs(1 / k) - desired;
+        return clamp(budget / reach, 0.28, 1);
+      });
+      const smoothed = MarqueeLayout.blurSeries(scales, 20);
+      const points = [];
+      let length = 0;
+      let prevPoint = null;
+      for (let i = 0; i < samples.length; i++) {
+        const sample = samples[i];
+        const d = distance * smoothed[i];
+        const point = {
+          x: sample.x - Math.sin(sample.angle) * d,
+          y: sample.y + Math.cos(sample.angle) * d,
+          angle: sample.angle,
+          fit: smoothed[i],
+          length,
+        };
+        if (prevPoint) {
+          const step = hypot(point.x - prevPoint.x, point.y - prevPoint.y);
+          if (step < 0.35) continue;
+          const forward =
+            ((point.x - prevPoint.x) * Math.cos(sample.angle) + (point.y - prevPoint.y) * Math.sin(sample.angle)) /
+            step;
+          const bend = Math.abs(normAngle(sample.angle - prevPoint.angle));
+          if (forward < 0.2 || bend > 1.05) point.fit = Math.max(point.fit * 0.45, 0.2);
+          length += step;
+          point.length = length;
+        }
+        prevPoint = point;
+        points.push(point);
+      }
+      if (points.length < 2) return samples;
+      for (let i = 0; i < points.length; i++) {
+        const prev = points[Math.max(i - 1, 0)];
+        const next = points[Math.min(i + 1, points.length - 1)];
+        if (next === prev) continue;
+        const own = Math.atan2(next.y - prev.y, next.x - prev.x);
+        const turn = normAngle(own - points[i].angle);
+        if (Math.abs(turn) > 0.55) continue;
+        points[i].angle += turn * 0.65;
+      }
+      return MarqueeLayout.smoothHeadings(points, 2);
+    }
+
+    static extendEnds(samples, distance) {
+      if (distance <= 1 || samples.length < 2) return samples;
+      const first = samples[0];
+      const last = samples[samples.length - 1];
+      const steps = 8;
+      const result = [];
+      let length = 0;
+      for (let i = 0; i < steps; i++) {
+        const t = (steps - i) / steps;
+        result.push({
+          x: first.x - Math.cos(first.angle) * distance * t,
+          y: first.y - Math.sin(first.angle) * distance * t,
+          angle: first.angle,
+          fit: first.fit ?? 1,
+          length,
+        });
+        if (i + 1 < steps) length += distance / steps;
+      }
+      length += distance / steps;
+      for (const sample of samples) {
+        result.push({
+          x: sample.x,
+          y: sample.y,
+          angle: sample.angle,
+          fit: sample.fit ?? 1,
+          length: sample.length + length,
+        });
+      }
+      const base = length + last.length;
+      for (let i = 1; i <= steps; i++) {
+        const t = i / steps;
+        result.push({
+          x: last.x + Math.cos(last.angle) * distance * t,
+          y: last.y + Math.sin(last.angle) * distance * t,
+          angle: last.angle,
+          fit: last.fit ?? 1,
+          length: base + distance * t,
+        });
+      }
+      return result;
+    }
+
+    static cubic(p0, c1, c2, p1, t) {
+      const u = 1 - t;
+      const uu = u * u;
+      const tt = t * t;
+      return {
+        x: uu * u * p0.x + 3 * uu * t * c1.x + 3 * u * tt * c2.x + tt * t * p1.x,
+        y: uu * u * p0.y + 3 * uu * t * c1.y + 3 * u * tt * c2.y + tt * t * p1.y,
+      };
+    }
+
+    static cubicDerivative(p0, c1, c2, p1, t) {
+      const u = 1 - t;
+      return {
+        x: 3 * u * u * (c1.x - p0.x) + 6 * u * t * (c2.x - c1.x) + 3 * t * t * (p1.x - c2.x),
+        y: 3 * u * u * (c1.y - p0.y) + 6 * u * t * (c2.y - c1.y) + 3 * t * t * (p1.y - c2.y),
+      };
+    }
+  }
+
+  class TitleMarquee {
+    constructor(measure) {
+      this.measure = measure;
+      this.word = "snakespeare";
+      this.speed = 120;
+      this.layouts = [];
+      this.size = { w: 0, h: 0 };
+      this.hole = null;
+      this.pauseOffset = 0;
+      this.pauseBegan = null;
+    }
+
+    setPaused(paused) {
+      const now = performance.now() / 1000;
+      if (paused) {
+        if (this.pauseBegan == null) this.pauseBegan = now;
+      } else if (this.pauseBegan != null) {
+        this.pauseOffset += now - this.pauseBegan;
+        this.pauseBegan = null;
+      }
+    }
+
+    elapsed() {
+      const now = performance.now() / 1000;
+      if (this.pauseBegan != null) return this.pauseBegan - this.pauseOffset;
+      return now - this.pauseOffset;
+    }
+
+    holeUnchanged(hole) {
+      const prev = this.hole;
+      if (!prev || !hole) return false;
+      return (
+        Math.round(prev.cx) === Math.round(hole.cx) &&
+        Math.round(prev.cy) === Math.round(hole.cy) &&
+        Math.round(prev.rx) === Math.round(hole.rx) &&
+        Math.round(prev.ry) === Math.round(hole.ry)
+      );
+    }
+
+    rebuild(w, h, hole) {
+      if (this.size.w === w && this.size.h === h && this.layouts.length && this.holeUnchanged(hole)) {
+        return;
+      }
+      this.size = { w, h };
+      this.hole = hole;
+      const m1 = Math.max(Math.min(w * 0.31, 140), 72);
+      this.layouts = [new MarqueeLayout(this.word, this.size, this.measure, 0, m1, hole)];
+    }
+
+    draw(ctx, w, h, hole) {
+      this.rebuild(w, h, hole);
+      const elapsed = this.elapsed();
+      const shift = elapsed * this.speed;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      for (const layout of this.layouts) {
+        const cycle = Math.max(layout.cycleLength, 1);
+        const wrapped = shift - Math.trunc(shift / cycle) * cycle;
+        ctx.font = `700 ${layout.fontSize}px ${FONT_NAME}`;
+        for (const glyph of layout.glyphs(wrapped, elapsed)) {
+          ctx.save();
+          ctx.translate(glyph.x, glyph.y);
+          ctx.rotate(glyph.angle);
+          ctx.fillText(glyph.ch, 0, 0);
+          ctx.restore();
+        }
+      }
     }
   }
 
@@ -1862,6 +2506,8 @@
       this.eatClips = ["E1", "E2", "E3", "E4", "E5", "E6", "E7.1"];
       this.eatIndex = 0;
       this.unlocked = false;
+      this.musicEnabled = true;
+      this.sfxEnabled = true;
       this.bed = this.looping(this.url("Snakespare BG Loop", "aac"));
       this.lobby = this.looping(this.url("lobby", "aac"));
       document.body.append(this.bed, this.lobby);
@@ -1901,6 +2547,7 @@
 
     playBed() {
       this.stopLobby();
+      if (!this.musicEnabled) return;
       this.bed.currentTime = 0;
       this.bed.volume = LOOP_VOLUME;
       this.setRate(1);
@@ -1908,6 +2555,7 @@
     }
 
     resumeBed() {
+      if (!this.musicEnabled) return;
       this.bed.volume = LOOP_VOLUME;
       if (this.bed.paused) this.bed.play().catch(() => {});
     }
@@ -1924,6 +2572,7 @@
 
     playLobby() {
       this.stopBed();
+      if (!this.musicEnabled) return;
       this.lobby.volume = LOOP_VOLUME;
       if (this.lobby.paused) this.lobby.play().catch(() => {});
     }
@@ -1961,18 +2610,72 @@
     }
 
     playClip(src) {
+      if (!this.sfxEnabled) return;
       const sfx = new Audio(src);
       sfx.play().catch(() => {});
     }
+
+    setMusicEnabled(on) {
+      this.musicEnabled = on;
+      if (!on) this.pauseAll();
+    }
   }
+
+  const ScoreBoard = {
+    load() {
+      try {
+        return JSON.parse(localStorage.getItem(SCORES_KEY) || "[]");
+      } catch (_) {
+        return [];
+      }
+    },
+    career() {
+      return Number(localStorage.getItem(CAREER_KEY) || 0);
+    },
+    saveRun(word, points, didWin) {
+      const entries = this.load();
+      entries.unshift({
+        word: word || "",
+        score: points,
+        didWin: !!didWin,
+        at: Date.now(),
+      });
+      localStorage.setItem(SCORES_KEY, JSON.stringify(entries.slice(0, 200)));
+      if (points > 0) {
+        localStorage.setItem(CAREER_KEY, String(this.career() + points));
+      }
+    },
+  };
 
   const puzzles = window.SNAKESPEARE_PUZZLES || [{ word: "lantern", hints: ["A handheld light."] }];
   const words = window.SNAKESPEARE_WORDS || ["cat", "dog", "the", "and", "play", "word", "snake"];
   const lexicon = new Lexicon(words);
   const bank = new WordBank(puzzles);
+  const HOWTO = {
+    dailyWord:
+      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, H hints, Q purges, P pauses.\n\nEat the letters to spell one word, once a day.",
+    classic:
+      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, P pauses.\n\nCollect every letter on the board. Touching your own body or the edge of the arena ends the run.",
+    timeAttack:
+      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, H hints, Q purges, P pauses.\n\nLand 3 words before the clock hits zero.",
+  };
+  const RULES = {
+    dailyWord:
+      "One word, once a day.\nEat the letters to spell it.\nRetries keep your best score; a win locks it for the day.\n\nScore:\n+10 per correct letter, ±3 for 3-in-a-row streaks\n\n-3 per hint or purge\n\nClean win (No hints, No purges): bonus of half your word's score",
+    classic:
+      "Collect every letter on the board without dying. Touching your own body or the edge of the arena ends the run.\n\nScoring: Clear the board for 50 points. Die before finishing, and you score 0.",
+    timeAttack:
+      "Land 3 words before the clock hits zero to win.\n\nScoring:\n\n+10 for each word you spell\n+20 bonus if you win (3 words before time's up)\nHints cost −3 each.",
+  };
+
   const engine = new Engine(lexicon, new Measure());
+  const titleMarquee = new TitleMarquee(engine.measure);
+  window.__titleMarquee = titleMarquee;
   const score = new Score();
   const audio = new GameAudio();
+  const settings = { music: true, sfx: true, invert: false, speed: null };
+  let startScreen = "root";
+  let howtoMode = "dailyWord";
 
   const canvas = document.getElementById("playfield");
   const ctx = canvas.getContext("2d");
@@ -1996,6 +2699,33 @@
   let hintIndex = 0;
   const keys = new Set();
   let lastNow = 0;
+
+  function inkAlpha(alpha) {
+    const value = settings.invert ? "1,1,1" : "255,255,255";
+    return `rgba(${value},${alpha})`;
+  }
+
+  function applyAppearance() {
+    INK = settings.invert ? "#010101" : "#ffffff";
+    CANVAS_COLOR = settings.invert ? "#ffffff" : "#010101";
+    document.documentElement.classList.toggle("invert", settings.invert);
+  }
+
+  function persistSettings() {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  }
+
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
+      if (saved && typeof saved === "object") Object.assign(settings, saved);
+    } catch (_) {
+      /* keep defaults */
+    }
+    applyAppearance();
+    audio.musicEnabled = settings.music !== false;
+    audio.sfxEnabled = settings.sfx !== false;
+  }
 
   function isHeld(...names) {
     return names.some((name) => keys.has(name));
@@ -2030,6 +2760,10 @@
     currentPuzzle = mode === "dailyWord" ? bank.daily() : bank.next();
     const { w, h } = sizeCanvas();
     engine.configure(w, h, mode, currentPuzzle);
+    if (settings.speed != null) {
+      engine.cruiseSpeed = settings.speed;
+      engine.speed = settings.speed;
+    }
     score.reset(engine.word.length);
     engine.onLetterSwallowed = (ok) => score.letter(ok);
     engine.onWordScored = () => {
@@ -2043,6 +2777,7 @@
     playing = true;
     paused = false;
     overlayOpen = false;
+    showStartRoot();
     start.classList.add("hidden");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
@@ -2061,23 +2796,66 @@
     hud.classList.add("hidden");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
+    showStartRoot();
     start.classList.remove("hidden");
     audio.stopBed();
     audio.playLobby();
-    drawIdle();
   }
 
   function showOver() {
     overlayOpen = true;
+    const total = score.total(engine.hasWon, engine.mode);
+    ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     document.getElementById("epitaph").textContent = engine.epitaph || "";
-    document.getElementById("over-score").textContent = `Score ${score.total(engine.hasWon, engine.mode)}`;
+    document.getElementById("over-score").textContent = `Score ${total}`;
     overEl.classList.remove("hidden");
+  }
+
+  function drawStartGrid(w, h) {
+    const spacing = 52;
+    const r = 1.15;
+    ctx.fillStyle = inkAlpha(0.32);
+    const startX = -spacing;
+    const startY = -spacing;
+    let row = Math.floor(startY / spacing);
+    for (let y = startY; y <= h + spacing; y += spacing, row++) {
+      const offset = row % 2 ? spacing / 2 : 0;
+      for (let x = startX + offset; x <= w + spacing; x += spacing) {
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+
+  function menuHole(w, h) {
+    const m1 = Math.max(Math.min(w * 0.31, 140), 72);
+    const pad = m1 * 0.48 + 42;
+    const cullPad = 14;
+    const el = document.querySelector("#start .start-menu [data-screen]:not(.hidden)");
+    const rect = el
+      ? el.getBoundingClientRect()
+      : { left: w * 0.5 - 80, top: h * 0.5 - 80, right: w * 0.5 + 80, bottom: h * 0.5 + 80 };
+    return {
+      cx: (rect.left + rect.right) / 2,
+      cy: (rect.top + rect.bottom) / 2,
+      rx: Math.max((rect.right - rect.left) / 2 + pad, 120),
+      ry: Math.max((rect.bottom - rect.top) / 2 + pad, 95),
+      left: rect.left - cullPad,
+      top: rect.top - cullPad,
+      right: rect.right + cullPad,
+      bottom: rect.bottom + cullPad,
+    };
   }
 
   function drawIdle() {
     const { w, h } = sizeCanvas();
     ctx.fillStyle = CANVAS_COLOR;
     ctx.fillRect(0, 0, w, h);
+    drawStartGrid(w, h);
+    if (startScreen !== "score" && startScreen !== "rules-detail") {
+      titleMarquee.draw(ctx, w, h, menuHole(w, h));
+    }
   }
 
   function draw() {
@@ -2085,7 +2863,13 @@
     const h = window.innerHeight;
     ctx.fillStyle = CANVAS_COLOR;
     ctx.fillRect(0, 0, w, h);
-    if (!playing) return;
+    if (!playing) {
+      drawStartGrid(w, h);
+      if (startScreen !== "score" && startScreen !== "rules-detail") {
+        titleMarquee.draw(ctx, w, h, menuHole(w, h));
+      }
+      return;
+    }
 
     const cam = engine.camera;
     ctx.save();
@@ -2109,7 +2893,7 @@
     const r = 1.15;
     const cx = engine.worldCenter.x;
     const cy = engine.worldCenter.y;
-    ctx.fillStyle = "rgba(255,255,255,0.32)";
+    ctx.fillStyle = inkAlpha(0.32);
     const startX = Math.floor((cam.x - spacing) / spacing) * spacing;
     const startY = Math.floor((cam.y - spacing) / spacing) * spacing;
     let row = Math.floor(startY / spacing);
@@ -2128,10 +2912,10 @@
     ctx.save();
     ctx.beginPath();
     ctx.arc(engine.worldCenter.x, engine.worldCenter.y, arena.r, 0, TAU);
-    ctx.strokeStyle = "rgba(255,255,255,0.18)";
+    ctx.strokeStyle = inkAlpha(0.18);
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.strokeStyle = inkAlpha(0.85);
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
@@ -2167,7 +2951,7 @@
       ctx.rotate(glyph.angle);
       ctx.scale(glyph.scale, glyph.scale);
       if (glyph.glow > 0.02) {
-        ctx.shadowColor = "white";
+        ctx.shadowColor = INK;
         ctx.shadowBlur = 18 * glyph.glow;
       }
       ctx.font = `700 ${engine.fontSize}px ${FONT_NAME}`;
@@ -2347,18 +3131,117 @@
   }
 
   window.addEventListener("resize", () => {
+    titleMarquee.size = { w: 0, h: 0 };
     const { w, h } = sizeCanvas();
     if (playing) {
       engine.viewport = { w, h };
       engine.updateCamera();
-    } else drawIdle();
+    }
   });
 
-  start.querySelectorAll("[data-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
+  const startScreens = [...start.querySelectorAll("[data-screen]")];
+  const speedSlider = document.getElementById("speed-slider");
+  const speedValue = document.getElementById("speed-value");
+  const musicToggle = document.getElementById("music-toggle");
+  const sfxToggle = document.getElementById("sfx-toggle");
+  const invertToggle = document.getElementById("invert-toggle");
+
+  function showStartScreen(name) {
+    startScreen = name;
+    startScreens.forEach((el) => {
+      el.classList.toggle("hidden", el.dataset.screen !== name);
+    });
+  }
+
+  function showStartRoot() {
+    showStartScreen("root");
+  }
+
+  function renderScoreTable() {
+    const table = document.getElementById("score-table");
+    const career = ScoreBoard.career();
+    const rows = [`<div class="score-row"><span>you</span><span>${career}</span></div>`];
+    const history = ScoreBoard.load().slice(0, 8);
+    history.forEach((entry) => {
+      rows.push(
+        `<div class="score-row"><span>${entry.word || "—"}</span><span>${entry.score}</span></div>`
+      );
+    });
+    table.innerHTML = rows.join("");
+  }
+
+  function syncSettingsUI() {
+    const speed = settings.speed == null ? MODE.dailyWord.cruise : settings.speed;
+    speedSlider.value = String(speed);
+    speedValue.textContent = `${Math.round(speed)} pt/s`;
+    musicToggle.classList.toggle("on", audio.musicEnabled);
+    sfxToggle.classList.toggle("on", audio.sfxEnabled);
+    invertToggle.classList.toggle("on", settings.invert);
+  }
+
+  start.addEventListener("click", (event) => {
+    const btn = event.target.closest("[data-open], [data-mode], [data-howto], [data-rules]");
+    if (!btn || !start.contains(btn)) return;
+    if (btn.dataset.open) {
+      audio.playClick();
+      if (btn.dataset.open === "score") renderScoreTable();
+      if (btn.dataset.open === "settings") syncSettingsUI();
+      showStartScreen(btn.dataset.open);
+      return;
+    }
+    if (btn.dataset.mode) {
       audio.playClick();
       startRun(btn.dataset.mode);
-    });
+      return;
+    }
+    if (btn.dataset.howto) {
+      audio.playClick();
+      howtoMode = btn.dataset.howto;
+      document.getElementById("howto-copy").textContent = HOWTO[howtoMode];
+      showStartScreen("howto-detail");
+      return;
+    }
+    if (btn.dataset.rules) {
+      audio.playClick();
+      document.getElementById("rules-copy").textContent = RULES[btn.dataset.rules];
+      showStartScreen("rules-detail");
+    }
+  });
+
+  document.getElementById("howto-start").addEventListener("click", () => {
+    audio.playClick();
+    startRun(howtoMode);
+  });
+
+  speedSlider.addEventListener("input", () => {
+    settings.speed = clamp(Number(speedSlider.value), SPEED_MIN, SPEED_MAX);
+    speedValue.textContent = `${Math.round(settings.speed)} pt/s`;
+    persistSettings();
+  });
+
+  musicToggle.addEventListener("click", () => {
+    audio.playClick();
+    settings.music = !audio.musicEnabled;
+    audio.setMusicEnabled(settings.music);
+    persistSettings();
+    syncSettingsUI();
+    if (settings.music && !playing) audio.playLobby();
+  });
+
+  sfxToggle.addEventListener("click", () => {
+    settings.sfx = !audio.sfxEnabled;
+    audio.sfxEnabled = settings.sfx;
+    persistSettings();
+    syncSettingsUI();
+    audio.playClick();
+  });
+
+  invertToggle.addEventListener("click", () => {
+    audio.playClick();
+    settings.invert = !settings.invert;
+    applyAppearance();
+    persistSettings();
+    syncSettingsUI();
   });
   boostBtn.addEventListener("click", () => {
     if (engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
@@ -2396,6 +3279,7 @@
   }, { once: true });
 
   document.addEventListener("visibilitychange", () => {
+    titleMarquee.setPaused(document.hidden);
     if (document.hidden) {
       audio.pauseAll();
       return;
@@ -2404,7 +3288,23 @@
     else if (!playing) audio.playLobby();
   });
 
-  sizeCanvas();
-  drawIdle();
-  requestAnimationFrame(loop);
+  function boot() {
+    loadSettings();
+    syncSettingsUI();
+    showStartRoot();
+    engine.measure.cache.clear();
+    sizeCanvas();
+    drawIdle();
+    requestAnimationFrame(loop);
+  }
+
+  const interReady =
+    document.fonts && document.fonts.load
+      ? Promise.all([
+          document.fonts.load("400 16px Inter"),
+          document.fonts.load("500 16px Inter"),
+          document.fonts.load("700 48px Inter"),
+        ])
+      : Promise.resolve();
+  interReady.then(boot).catch(boot);
 })();
