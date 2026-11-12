@@ -157,9 +157,14 @@
       this.cursor = 0;
       this.order = shuffle(this.puzzles);
     }
-    daily() {
-      const day = Math.floor(Date.now() / 86400000);
-      return this.puzzles[day % this.puzzles.length];
+    daily(dayIndex, epochMs) {
+      const count = this.puzzles.length || 1;
+      const origin = Math.floor(Number(epochMs) / 86400000);
+      const index = (((origin + (Number(dayIndex) || 0)) % count) + count) % count;
+      return this.puzzles[index];
+    }
+    puzzleByWord(word) {
+      return this.puzzles.find((p) => p.word === word) || null;
     }
     next(avoid) {
       if (!this.order.length) this.order = shuffle(this.puzzles);
@@ -902,7 +907,7 @@
       this.worldSize = this.expandedWorldSize;
       this.dailyFloaterCount = 1040;
       this.timeAttackFloaterCount = 640;
-      this.classicLetterGoal = 320;
+      this.classicLetterGoal = 350;
       this.floaterMinSize = 30;
       this.floaterMaxSize = 60;
       this.floaterGapDaily = 10;
@@ -2932,15 +2937,17 @@
   const ScoreBoard = {
     load() {
       try {
-        return JSON.parse(localStorage.getItem(SCORES_KEY) || "[]");
+        const entries = JSON.parse(localStorage.getItem(SCORES_KEY) || "[]");
+        return Array.isArray(entries) ? entries : [];
       } catch (_) {
         return [];
       }
     },
     career() {
-      return Number(localStorage.getItem(CAREER_KEY) || 0);
+      const n = Number(localStorage.getItem(CAREER_KEY) || 0);
+      return Number.isFinite(n) ? n : 0;
     },
-    saveRun(word, points, didWin) {
+    remember(word, points, didWin) {
       const entries = this.load();
       entries.unshift({
         word: word || "",
@@ -2949,9 +2956,16 @@
         at: Date.now(),
       });
       localStorage.setItem(SCORES_KEY, JSON.stringify(entries.slice(0, 200)));
-      if (points > 0) {
-        localStorage.setItem(CAREER_KEY, String(this.career() + points));
-      }
+    },
+    addCareer(points) {
+      if (!(points > 0)) return this.career();
+      const next = this.career() + points;
+      localStorage.setItem(CAREER_KEY, String(next));
+      return next;
+    },
+    saveRun(word, points, didWin) {
+      this.remember(word, points, didWin);
+      if (points > 0) this.addCareer(points);
     },
   };
 
@@ -2959,6 +2973,104 @@
   const words = window.SNAKESPEARE_WORDS || ["cat", "dog", "the", "and", "play", "word", "snake"];
   const lexicon = new Lexicon(words);
   const bank = new WordBank(puzzles);
+  const EPOCH_KEY = "snakespeare.personalEpoch";
+  const DAILY_KEY = "snakespeare.dailyProgress";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const DailyClock = {
+    epoch() {
+      try {
+        const raw = localStorage.getItem(EPOCH_KEY);
+        const parsed = Number(raw);
+        if (raw != null && raw !== "" && Number.isFinite(parsed) && parsed > 0) return parsed;
+        const now = Date.now();
+        localStorage.setItem(EPOCH_KEY, String(now));
+        return now;
+      } catch (_) {
+        if (!this.fallback) this.fallback = Date.now();
+        return this.fallback;
+      }
+    },
+    dayIndex(now) {
+      const at = now == null ? Date.now() : now;
+      return Math.floor((at - this.epoch()) / DAY_MS);
+    },
+  };
+
+  const DailyProgress = {
+    state: null,
+    load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(DAILY_KEY) || "null");
+        if (!raw || typeof raw !== "object") return null;
+        const dayIndex = Number(raw.dayIndex);
+        const word = typeof raw.word === "string" ? raw.word : "";
+        if (!Number.isFinite(dayIndex) || !word) return null;
+        const best = Number(raw.best);
+        return {
+          dayIndex,
+          word,
+          best: Number.isFinite(best) && best > 0 ? best : 0,
+          locked: raw.locked === true,
+        };
+      } catch (_) {
+        return null;
+      }
+    },
+    write(state) {
+      this.state = {
+        dayIndex: state.dayIndex,
+        word: state.word,
+        best: state.best,
+        locked: state.locked === true,
+      };
+      try {
+        localStorage.setItem(DAILY_KEY, JSON.stringify(this.state));
+      } catch (_) {
+        /* private mode and quota failures still keep the in-memory day */
+      }
+    },
+    ensure() {
+      const dayIndex = DailyClock.dayIndex();
+      const stored = this.load();
+      if (stored && stored.dayIndex === dayIndex) {
+        this.state = stored;
+        return stored;
+      }
+      const puzzle = bank.daily(dayIndex, DailyClock.epoch());
+      const fresh = {
+        dayIndex,
+        word: puzzle.word,
+        best: 0,
+        locked: false,
+      };
+      this.write(fresh);
+      return fresh;
+    },
+    applyAttempt(runScore, won, dayIndex) {
+      const state = this.load();
+      if (!state || state.dayIndex !== dayIndex) return 0;
+      this.state = state;
+      if (state.locked) return 0;
+      const scoreValue = Math.max(0, Number(runScore) || 0);
+      const previous = state.best;
+      const next = Math.max(previous, scoreValue);
+      if (next === previous && !won) return 0;
+      state.best = next;
+      state.locked = !!won;
+      this.write(state);
+      const delta = next - previous;
+      if (delta > 0) ScoreBoard.addCareer(delta);
+      return delta;
+    },
+    displayedScore(runScore) {
+      const state = this.state || this.load();
+      const best = state ? state.best : 0;
+      if (state && state.locked) return best;
+      const run = Math.max(0, Number(runScore) || 0);
+      return Math.max(best, run);
+    },
+  };
   const HOWTO = {
     dailyWord:
       "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nEat the letters to spell one word, once a day.",
@@ -3009,6 +3121,7 @@
   let overlayOpen = false;
   let currentMode = "dailyWord";
   let currentPuzzle = null;
+  let dailyRun = null;
   let hintIndex = 0;
   let hintTimer = 0;
   let hintRemaining = 0;
@@ -3184,9 +3297,26 @@
     return { w, h };
   }
 
+  // Daily career grows only by the increase in today's best. A checkpoint before
+  // the run is won does not lock the day; a win locks it so later attempts bank 0.
+  function persistDailyScore() {
+    if (!playing || engine.mode !== "dailyWord" || !dailyRun) return 0;
+    const won = !!engine.hasWon;
+    const runScore = score.total(won, "dailyWord");
+    return DailyProgress.applyAttempt(runScore, won, dailyRun.dayIndex);
+  }
+
   function startRun(mode) {
+    persistDailyScore();
     currentMode = mode;
-    currentPuzzle = mode === "dailyWord" ? bank.daily() : bank.next();
+    if (mode === "dailyWord") {
+      const progress = DailyProgress.ensure();
+      dailyRun = { dayIndex: progress.dayIndex };
+      currentPuzzle = bank.puzzleByWord(progress.word) || { word: progress.word, hints: [] };
+    } else {
+      dailyRun = null;
+      currentPuzzle = bank.next();
+    }
     const { w, h } = sizeCanvas();
     engine.configure(w, h, mode, currentPuzzle);
     if (settings.speed != null) {
@@ -3224,9 +3354,12 @@
     audio.resetEatCycle();
     audio.playEffect("gamestart", "m4a");
     audio.playBed();
+    updateHud();
   }
 
   function goHome() {
+    persistDailyScore();
+    dailyRun = null;
     playing = false;
     paused = false;
     overlayOpen = false;
@@ -3252,7 +3385,12 @@
     overlayOpen = true;
     endPointerSteer();
     const total = score.total(engine.hasWon, engine.mode);
-    ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
+    if (engine.mode === "dailyWord") {
+      persistDailyScore();
+      ScoreBoard.remember(engine.word && engine.word.join(""), total, engine.hasWon);
+    } else {
+      ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
+    }
     document.getElementById("epitaph").textContent = engine.epitaph || "";
     document.getElementById("over-score").textContent = `Score ${total}`;
     overEl.classList.remove("hidden");
@@ -3768,7 +3906,8 @@
     }
     steerLine.classList.toggle("hidden", !engine.awaitingSteer);
     if (!isClassic && !isTimeAttack) {
-      scoreLine.textContent = String(score.total(engine.hasWon, engine.mode) | 0);
+      const runScore = score.total(engine.hasWon, engine.mode);
+      scoreLine.textContent = String(DailyProgress.displayedScore(runScore) | 0);
       syncDailyBoard();
     }
   }
@@ -4229,6 +4368,10 @@
     goHome();
   });
 
+  window.addEventListener("pagehide", () => {
+    persistDailyScore();
+  });
+
   window.addEventListener("pointerdown", () => {
     audio.unlock();
     requestAnimationFrame(() => {
@@ -4239,6 +4382,7 @@
   document.addEventListener("visibilitychange", () => {
     titleMarquee.setPaused(document.hidden);
     if (document.hidden) {
+      persistDailyScore();
       audio.pauseAll();
       return;
     }
@@ -4281,6 +4425,7 @@
   }
 
   function boot() {
+    DailyClock.epoch();
     applyChroma();
     loadSettings();
     syncSettingsUI();
