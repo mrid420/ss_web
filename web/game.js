@@ -5,6 +5,17 @@
   const FONT_NAME = 'Inter, "Helvetica Neue", Helvetica, Arial, sans-serif';
   let INK = "#ffffff";
   let CANVAS_COLOR = "#010101";
+  const THEMES = {
+    bw: { canvas: "#010101", ink: "#ffffff" },
+    gold: { canvas: "#000000", ink: "#FFF100" },
+    blue: { canvas: "#0400FF", ink: "#FFFFFF" },
+    bluegold: { canvas: "#0400FF", ink: "#FFF100" },
+    red: { canvas: "#000000", ink: "#FF0100" },
+    pink: { canvas: "#F238A6", ink: "#FFF100" },
+    ember: { canvas: "#EC5A2E", ink: "#EFEFEF" },
+    neon: { canvas: "#000000", ink: "#2CFF05" },
+    fire: { canvas: "#FA0107", ink: "#FFF100" },
+  };
   const SETTINGS_KEY = "snakespeare.settings";
   const SCORES_KEY = "snakespeare.scores";
   const CAREER_KEY = "snakespeare.careerScore";
@@ -14,6 +25,9 @@
   const LOOP_VOLUME = 0.45;
   const HINT_MUSIC_RATE = 0.5;
   const BOOST_MUSIC_RATE = 2;
+  const HINT_HOLD = 4;
+  // How many pixels the red and cyan copies sit out from the letter. 0 hides them.
+  const CHROMA_SPREAD = 2.5;
 
   const WIN_LINES = [
     "Well spoken, wordsmith! The snake hath found its glory.",
@@ -90,6 +104,10 @@
   function easeOut(t) {
     const x = clamp(t, 0, 1);
     return 1 - (1 - x) * (1 - x) * (1 - x);
+  }
+  function easeInOutCubic(t) {
+    const x = clamp(t, 0, 1);
+    return x < 0.5 ? 4 * x * x * x : 1 - ((-2 * x + 2) ** 3) / 2;
   }
   function shuffle(arr) {
     const out = arr.slice();
@@ -176,30 +194,16 @@
   }
 
   class MarqueeLayout {
-    constructor(word, size, measure, verticalOffset, fontSize, hole, stackReach = 0) {
+    constructor(word, size, measure, verticalOffset, fontSize) {
       this.word = word;
       this.size = size;
       this.fontSize = fontSize;
-      this.hole = hole;
       this.waveAmplitude = 14;
       this.wavePeriod = 5.5;
       this.advances = [...word].map((ch) => measure.width(ch, fontSize));
       this.cycleLength = this.advances.reduce((sum, w) => sum + w, 0);
-      const cx = hole?.cx ?? 0;
-      const cy = hole?.cy ?? 0;
-      const radians = (MarqueeLayout.pathRotation * PI) / 180;
-      const segments = MarqueeLayout.rotateSegments(
-        MarqueeLayout.makePath(),
-        cx,
-        cy,
-        MarqueeLayout.pathRotation
-      );
-      const base = MarqueeLayout.sample(segments);
-      const bent = MarqueeLayout.bendAroundHole(base, hole);
-      const start = MarqueeLayout.rotatePoint(MarqueeLayout.pathStart, cx, cy, radians);
-      const end = MarqueeLayout.rotatePoint(MarqueeLayout.pathEnd, cx, cy, radians);
-      const withEnds = MarqueeLayout.attachEnds(bent, start, end);
-      const offsetSamples = MarqueeLayout.offset(withEnds, verticalOffset, stackReach, fontSize);
+      const base = MarqueeLayout.sample(MarqueeLayout.makePath(size));
+      const offsetSamples = MarqueeLayout.offset(base, verticalOffset);
       const lead = Math.max(size.w, Math.abs(verticalOffset) + fontSize * 1.6);
       this.samples = MarqueeLayout.extendEnds(offsetSamples, lead);
       this.pathLength = this.samples.length ? this.samples[this.samples.length - 1].length : 0;
@@ -231,8 +235,6 @@
           ) {
             continue;
           }
-          if (MarqueeLayout.hitsHole(pose.x, pose.y, this.fontSize * 0.18, this.hole)) continue;
-          if (pose.fit < 0.12) continue;
           result.push({ ch: letters[index], x: pose.x, y: pose.y, angle: pose.angle });
         }
       }
@@ -546,20 +548,36 @@
       }));
     }
 
-    static makePath() {
-      const scale = 0.2;
-      const origin = { x: -80, y: -40 };
-      const mapped = (x, y) => ({ x: origin.x + x * scale, y: origin.y + y * scale });
-      const start = MarqueeLayout.pathStart;
-      const end = MarqueeLayout.pathEnd;
-      const p1 = mapped(1068, 1068.07);
-      const p2 = mapped(3959, 1355.07);
-      const p3 = mapped(5224, 3121.07);
+    static makePath(size) {
+      const svgStart = { x: 0.141602, y: 14.1874 };
+      const svgEnd = { x: 1363.14, y: 787.688 };
+      const dx = size.w * 0.21;
+      const dy = size.h * 0.21;
+      const start = { x: -size.w * 0.55 + dx, y: size.h * 0.29 + dy };
+      const end = { x: size.w * 1.43 + dx, y: size.h * 0.63 + dy };
+      const svgDX = svgEnd.x - svgStart.x;
+      const svgDY = svgEnd.y - svgStart.y;
+      const dstDX = end.x - start.x;
+      const dstDY = end.y - start.y;
+      const svgLen = hypot(svgDX, svgDY);
+      const scale = svgLen > 0 ? hypot(dstDX, dstDY) / svgLen : 1;
+      const rotation = Math.atan2(dstDY, dstDX) - Math.atan2(svgDY, svgDX);
+      const cosR = Math.cos(rotation);
+      const sinR = Math.sin(rotation);
+      const mapped = (x, y) => {
+        const mx = x - svgStart.x;
+        const my = y - svgStart.y;
+        return {
+          x: start.x + (mx * cosR - my * sinR) * scale,
+          y: start.y + (mx * sinR + my * cosR) * scale,
+        };
+      };
+      const p1 = mapped(463.142, 166.687);
+      const p2 = mapped(831.642, 740.188);
       return [
-        { start, c1: mapped(41.6628, 298.568), c2: mapped(371.596, 910.468), end: p1 },
-        { start: p1, c1: mapped(1938.5, 1265.07), c2: mapped(3187, 944.068), end: p2 },
-        { start: p2, c1: mapped(4731, 1766.07), c2: mapped(5043.5, 2743.07), end: p3 },
-        { start: p3, c1: mapped(5404.5, 3499.07), c2: mapped(5724.5, 4460.07), end },
+        { start, c1: mapped(89.4749, -12.1459), c2: mapped(307.142, -18.5126), end: p1 },
+        { start: p1, c1: mapped(658.142, 398.187), c2: mapped(563.142, 592.688), end: p2 },
+        { start: p2, c1: mapped(1046.44, 858.188), c2: mapped(1275.47, 821.021), end },
       ];
     }
 
@@ -622,64 +640,33 @@
       return samples;
     }
 
-    static offset(samples, distance, stackReach = 0, fontSize = 72) {
+    static offset(samples, distance) {
       if (Math.abs(distance) <= 0.5 || samples.length < 2) return samples;
-      const reach = Math.max(Math.abs(stackReach) || Math.abs(distance), 1);
-      const sign = distance < 0 ? -1 : 1;
-      const desired = Math.max(fontSize * 0.38, 48);
-      const kappa = new Array(samples.length).fill(0);
-      for (let i = 1; i < samples.length - 1; i++) {
-        const ds = samples[i + 1].length - samples[i - 1].length;
-        if (ds < 0.001) continue;
-        kappa[i] = normAngle(samples[i + 1].angle - samples[i - 1].angle) / ds;
-      }
-      kappa[0] = kappa[1];
-      kappa[kappa.length - 1] = kappa[kappa.length - 2];
-      const smoothK = MarqueeLayout.blurSeries(kappa, 5);
-      const scales = smoothK.map((k) => {
-        if (Math.abs(k) < 1e-5 || k * sign <= 0) return 1;
-        const budget = Math.abs(1 / k) - desired;
-        return clamp(budget / reach, 0.28, 1);
-      });
-      const smoothed = MarqueeLayout.blurSeries(scales, 20);
-      const points = [];
+      const result = [];
       let length = 0;
       let prevPoint = null;
-      for (let i = 0; i < samples.length; i++) {
-        const sample = samples[i];
-        const d = distance * smoothed[i];
+      for (const sample of samples) {
+        const nx = -Math.sin(sample.angle);
+        const ny = Math.cos(sample.angle);
         const point = {
-          x: sample.x - Math.sin(sample.angle) * d,
-          y: sample.y + Math.cos(sample.angle) * d,
+          x: sample.x + nx * distance,
+          y: sample.y + ny * distance,
           angle: sample.angle,
-          fit: smoothed[i],
           length,
         };
         if (prevPoint) {
           const step = hypot(point.x - prevPoint.x, point.y - prevPoint.y);
-          if (step < 0.35) continue;
-          const forward =
-            ((point.x - prevPoint.x) * Math.cos(sample.angle) + (point.y - prevPoint.y) * Math.sin(sample.angle)) /
-            step;
-          const bend = Math.abs(normAngle(sample.angle - prevPoint.angle));
-          if (forward < 0.2 || bend > 1.05) point.fit = Math.max(point.fit * 0.45, 0.2);
+          const progress =
+            (point.x - prevPoint.x) * Math.cos(sample.angle) +
+            (point.y - prevPoint.y) * Math.sin(sample.angle);
+          if (progress <= 0 || step < 0.35) continue;
           length += step;
           point.length = length;
         }
         prevPoint = point;
-        points.push(point);
+        result.push(point);
       }
-      if (points.length < 2) return samples;
-      for (let i = 0; i < points.length; i++) {
-        const prev = points[Math.max(i - 1, 0)];
-        const next = points[Math.min(i + 1, points.length - 1)];
-        if (next === prev) continue;
-        const own = Math.atan2(next.y - prev.y, next.x - prev.x);
-        const turn = normAngle(own - points[i].angle);
-        if (Math.abs(turn) > 0.55) continue;
-        points[i].angle += turn * 0.65;
-      }
-      return MarqueeLayout.smoothHeadings(points, 2);
+      return result.length >= 2 ? result : samples;
     }
 
     static extendEnds(samples, distance) {
@@ -753,6 +740,8 @@
       this.hole = null;
       this.pauseOffset = 0;
       this.pauseBegan = null;
+      this.pinKeep = false;
+      this.heldKeep = null;
     }
 
     setPaused(paused) {
@@ -782,35 +771,110 @@
       );
     }
 
-    rebuild(w, h, hole) {
-      if (this.size.w === w && this.size.h === h && this.layouts.length && this.holeUnchanged(hole)) {
-        return;
-      }
+    static mobileWidth = 700;
+
+    isMobile(w = this.size.w) {
+      return w <= TitleMarquee.mobileWidth;
+    }
+
+    rebuild(w, h) {
+      if (this.size.w === w && this.size.h === h && this.layouts.length) return;
       this.size = { w, h };
-      this.hole = hole;
-      const m1 = Math.max(Math.min(w * 0.31, 140), 72);
-      this.layouts = [new MarqueeLayout(this.word, this.size, this.measure, 0, m1, hole)];
+      const scale = this.isMobile(w) ? 0.68 : 1;
+      const step = 10 * scale;
+      const m1 = Math.max(Math.min(w * 0.31, 140 * scale), 72 * scale);
+      const m0 = m1 - step;
+      const mN = m0 - step;
+      const mB = mN - step;
+      const m2 = 150 * scale;
+      const m3 = 160 * scale;
+      const m4 = 170 * scale;
+      const m5 = 180 * scale;
+      const m6 = 190 * scale;
+      const m7 = 200 * scale;
+      const m8 = 210 * scale;
+      const ribbon = (lower, upper) => 0.4 * lower + 0.42 * upper;
+      const o0 = ribbon(m0, m1);
+      const oN = o0 + ribbon(mN, m0);
+      const oB = oN + ribbon(mB, mN);
+      const o2 = -ribbon(m1, m2);
+      const o3 = o2 - ribbon(m2, m3);
+      const o4 = o3 - ribbon(m3, m4);
+      const o5 = o4 - ribbon(m4, m5);
+      const o6 = o5 - ribbon(m5, m6);
+      const o7 = o6 - ribbon(m6, m7);
+      const o8 = o7 - ribbon(m7, m8);
+      this.layouts = [
+        new MarqueeLayout(this.word, this.size, this.measure, o8, m8),
+        new MarqueeLayout(this.word, this.size, this.measure, o7, m7),
+        new MarqueeLayout(this.word, this.size, this.measure, o6, m6),
+        new MarqueeLayout(this.word, this.size, this.measure, o5, m5),
+        new MarqueeLayout(this.word, this.size, this.measure, o4, m4),
+        new MarqueeLayout(this.word, this.size, this.measure, o3, m3),
+        new MarqueeLayout(this.word, this.size, this.measure, o2, m2),
+        new MarqueeLayout(this.word, this.size, this.measure, 0, m1),
+        new MarqueeLayout(this.word, this.size, this.measure, o0, m0),
+        new MarqueeLayout(this.word, this.size, this.measure, oN, mN),
+        new MarqueeLayout(this.word, this.size, this.measure, oB, mB),
+      ];
+    }
+
+    layoutHitsHole(layout, hole) {
+      if (!hole || !layout.samples.length) return false;
+      const radius = layout.fontSize * 0.55 + layout.waveAmplitude;
+      for (const sample of layout.samples) {
+        if (MarqueeLayout.hitsHole(sample.x, sample.y, radius, hole)) return true;
+      }
+      return false;
+    }
+
+    visibleLayouts(hole) {
+      const layouts = this.layouts;
+      if (!hole || !layouts.length) return layouts;
+      let keep = layouts.length;
+      while (keep > 1 && this.layoutHitsHole(layouts[keep - 1], hole)) keep -= 1;
+      if (this.isMobile() && keep < layouts.length) keep += 1;
+      keep = Math.min(keep, layouts.length);
+      if (this.pinKeep && this.heldKeep != null) keep = Math.max(keep, this.heldKeep);
+      else this.heldKeep = keep;
+      return layouts.slice(0, keep);
     }
 
     draw(ctx, w, h, hole) {
-      this.rebuild(w, h, hole);
+      this.rebuild(w, h);
+      this.hole = hole;
       const elapsed = this.elapsed();
       const shift = elapsed * this.speed;
       ctx.fillStyle = INK;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      for (const layout of this.layouts) {
-        const cycle = Math.max(layout.cycleLength, 1);
-        const wrapped = shift - Math.trunc(shift / cycle) * cycle;
-        ctx.font = `700 ${layout.fontSize}px ${FONT_NAME}`;
-        for (const glyph of layout.glyphs(wrapped, elapsed)) {
-          ctx.save();
-          ctx.translate(glyph.x, glyph.y);
-          ctx.rotate(glyph.angle);
-          ctx.fillText(glyph.ch, 0, 0);
-          ctx.restore();
+      const paint = (extra, alpha, fringe) => {
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        for (const layout of this.visibleLayouts(hole)) {
+          const cycle = Math.max(layout.cycleLength, 1);
+          const moved = shift + extra;
+          const wrapped = moved - Math.trunc(moved / cycle) * cycle;
+          ctx.font = `700 ${layout.fontSize}px ${FONT_NAME}`;
+          for (const glyph of layout.glyphs(wrapped, elapsed)) {
+            ctx.save();
+            ctx.translate(glyph.x, glyph.y);
+            ctx.rotate(glyph.angle);
+            if (fringe) paintChromaFringe(ctx, glyph.ch);
+            ctx.fillStyle = INK;
+            ctx.fillText(glyph.ch, 0, 0);
+            ctx.restore();
+          }
         }
+        ctx.restore();
+      };
+      if (settings.trippy) {
+        paint(-150, 0.08, false);
+        paint(-112, 0.12, false);
+        paint(-74, 0.17, false);
+        paint(-36, 0.24, false);
       }
+      paint(0, 1, true);
     }
   }
 
@@ -833,17 +897,19 @@
       this.bendExtraTracking = 8;
       this.bendHeadingWindow = 24;
       this.headingCacheStep = 4;
-      this.worldSize = 6000;
-      this.dailyFloaterCount = 520;
+      this.expandedWorldSize = 8485;
+      this.classicWorldSize = 6000;
+      this.worldSize = this.expandedWorldSize;
+      this.dailyFloaterCount = 1040;
       this.timeAttackFloaterCount = 640;
-      this.classicLetterGoal = 80;
+      this.classicLetterGoal = 320;
       this.floaterMinSize = 30;
       this.floaterMaxSize = 60;
       this.floaterGapDaily = 10;
       this.floaterGapTA = 22;
       this.mouthReach = 4;
       this.ingestDuration = 0.1;
-      this.swallowBulge = 0.26;
+      this.swallowBulge = 0.36;
       this.swallowBulgeDuration = 0.19;
       this.swallowScaleDownHandoff = 0.75;
       this.emergenceDuration = 0.06;
@@ -862,6 +928,11 @@
       this.floaterMaxTilt = (40 * PI) / 180;
       this.floaterDrag = 1.4;
       this.floaterRestitution = 0.92;
+      this.eatCrumbGravity = 620;
+      this.eatCrumbDrag = 1.65;
+      this.eatCrumbRestitution = 0.42;
+      this.eatCrumbInherit = 0.32;
+      this.eatCrumbMax = 96;
       this.maxSeparationPerFrame = 6;
       this.floaterActiveMargin = 500;
       this.wordGlowDuration = 0.55;
@@ -872,6 +943,7 @@
       this.openingEdgeBand = 96;
       this.openingPathClearance = 56;
       this.dailyOpeningViewSpacing = 179;
+      this.introPace = 0.08;
       this.timeAttackOpeningViewSpacing = 142.4;
       this.classicOpeningViewSpacing = 220;
       this.viewport = { w: 0, h: 0 };
@@ -909,6 +981,7 @@
       this.wordsScored = [];
       this.chainLetters = [];
       this.fireworkCubes = [];
+      this.eatCrumbs = [];
       this.activeFloaters = [];
       this.isDead = false;
       this.hasWon = false;
@@ -934,6 +1007,7 @@
       this.purgeWaveIndex = null;
       this.victoryParadeActive = false;
       this.spawnProtect = 0;
+      this.awaitingSteer = false;
       this.letterHintsUsed = 0;
       this.hintsUsed = 0;
       this.onLetterSwallowed = null;
@@ -956,6 +1030,7 @@
 
     reset(mode, puzzle) {
       this.mode = mode;
+      this.worldSize = mode === "classic" ? this.classicWorldSize : this.expandedWorldSize;
       this.cruiseSpeed = MODE[mode].cruise;
       this.isDead = false;
       this.hasWon = false;
@@ -973,7 +1048,9 @@
       this.timeScale = 1;
       this.speed = this.cruiseSpeed;
       this.heading = PI;
+      this.awaitingSteer = true;
       this.fireworkCubes = [];
+      this.eatCrumbs = [];
       this.nextFireworkAt = 0;
       this.fireworkLetterIndex = 0;
       this.purgeWaveIndex = null;
@@ -1000,6 +1077,7 @@
         this.spawnFloaters();
         this.populateOpeningView();
       }
+      this.refreshActiveFloaters();
       if (mode !== "classic") this.refreshNearbyFloaterLetters(true);
     }
 
@@ -1076,25 +1154,50 @@
       };
     }
 
+    bounceHeadInsideArena() {
+      const pad = this.radius(this.fontSize);
+      const limit = this.worldRadius - this.edgeInset - pad;
+      const cx = this.worldCenter.x;
+      const cy = this.worldCenter.y;
+      const dx = this.head.x - cx;
+      const dy = this.head.y - cy;
+      const distance = hypot(dx, dy);
+      if (distance <= limit || distance < 0.0001) return;
+      const nx = dx / distance;
+      const ny = dy / distance;
+      this.head.x = cx + nx * limit;
+      this.head.y = cy + ny * limit;
+      let vx = Math.cos(this.heading);
+      let vy = Math.sin(this.heading);
+      const along = vx * nx + vy * ny;
+      if (along > 0) {
+        vx -= 2 * along * nx;
+        vy -= 2 * along * ny;
+        this.heading = Math.atan2(vy, vx);
+        this.desiredHeading = null;
+      }
+    }
+
     advance(timestamp) {
       if (!this.viewport.w) return;
       if (this.lastTimestamp == null) {
         this.lastTimestamp = timestamp;
         return;
       }
-      const step = Math.min(Math.max(timestamp - this.lastTimestamp, 0), 1 / 30) * Math.max(this.timeScale, 0);
+      let step = Math.min(Math.max(timestamp - this.lastTimestamp, 0), 1 / 30) * Math.max(this.timeScale, 0);
+      if (this.awaitingSteer) step *= this.introPace;
       this.lastTimestamp = timestamp;
       if (step <= 0) return;
 
-      this.spawnProtect = Math.max(0, this.spawnProtect - step);
+      if (!this.awaitingSteer) this.spawnProtect = Math.max(0, this.spawnProtect - step);
       this.updateFloaters(step);
+      this.updateEatCrumbs(step);
       if (this.mode === "timeAttack" && !this.hasWon) this.fillTimeAttackFieldIfNeeded();
       if (this.isDead) {
-        this.advanceFireworks(step, timestamp);
         return;
       }
 
-      if (this.mode === "timeAttack" && !this.hasWon) {
+      if (this.mode === "timeAttack" && !this.hasWon && !this.awaitingSteer) {
         const clockStep = timestamp < this.brakeUntil ? step * this.brakeSpeedFactor : step;
         this.tickTimeAttack(clockStep);
       }
@@ -1116,8 +1219,9 @@
         this.speed = Math.max(this.speed, Math.min(target, this.cruiseSpeed * 0.85));
         this.head.x += Math.cos(this.heading) * this.speed * step;
         this.head.y += Math.sin(this.heading) * this.speed * step;
+        if (this.awaitingSteer) this.bounceHeadInsideArena();
         this.updateCamera();
-        if (this.isOutOfWorld(this.head)) {
+        if (!this.awaitingSteer && this.isOutOfWorld(this.head)) {
           this.die();
           return;
         }
@@ -1130,11 +1234,11 @@
       this.layoutGlyphs();
       if (this.mode === "classic") this.maintainClassicLocalField();
 
-      if (this.mode === "dailyWord" && !this.hasWon && this.stayingCount() >= this.word.length) {
+      if (!this.awaitingSteer && this.mode === "dailyWord" && !this.hasWon && this.stayingCount() >= this.word.length) {
         this.die();
         return;
       }
-      if (this.mode === "classic" && !this.hasWon && this.headHitsBody()) {
+      if (!this.awaitingSteer && this.mode === "classic" && !this.hasWon && this.headHitsBody()) {
         this.die();
         return;
       }
@@ -1157,7 +1261,7 @@
     }
 
     tryBoost() {
-      if (this.isDead || this.hasWon || this.isTimeUp) return false;
+      if (this.awaitingSteer || this.isDead || this.hasWon || this.isTimeUp) return false;
       const now = this.lastTimestamp || 0;
       if (now < this.boostReadyAt) return false;
       this.brakeUntil = 0;
@@ -1168,7 +1272,7 @@
     }
 
     tryBrake() {
-      if (this.isDead || this.hasWon || this.isTimeUp) return false;
+      if (this.awaitingSteer || this.isDead || this.hasWon || this.isTimeUp) return false;
       const now = this.lastTimestamp || 0;
       if (now < this.brakeReadyAt) return false;
       this.boostUntil = 0;
@@ -1370,6 +1474,7 @@
     }
 
     advanceFireworks(step, now) {
+      if (!this.hasWon) return;
       if (now >= this.nextFireworkAt) {
         this.spawnFireworkBurst();
         this.nextFireworkAt = now + 1;
@@ -1625,7 +1730,7 @@
     }
 
     tryPurge() {
-      if (this.mode === "classic") return false;
+      if (this.awaitingSteer || this.mode === "classic") return false;
       if (this.isDead || this.hasWon || this.isTimeUp) return false;
       if (this.purgeWaveIndex != null) return false;
       if (this.mode === "timeAttack") {
@@ -1977,28 +2082,20 @@
     }
 
     spawnClassicField() {
-      const spacing = this.classicOpeningViewSpacing;
-      let radius = Math.max(hypot(this.viewport.w, this.viewport.h), 420);
-      let sites = [];
-      for (let i = 0; i < 6; i++) {
-        sites = this.hexSites(
-          { x: this.worldCenter.x - radius, y: this.worldCenter.y - radius, w: radius * 2, h: radius * 2 },
-          spacing,
-          spacing * 0.1
-        ).filter(
-          (site) =>
-            hypot(site.x - this.worldCenter.x, site.y - this.worldCenter.y) <= radius - 80 &&
-            !this.openingKeepout(site)
-        );
-        if (sites.length >= this.classicLetterGoal) break;
-        radius *= 1.12;
+      const limit = this.worldRadius - 80;
+      const spacing = this.packedFloaterSpacing() * 0.98;
+      const sites = this.hexSites(
+        { x: this.worldCenter.x - limit, y: this.worldCenter.y - limit, w: limit * 2, h: limit * 2 },
+        spacing,
+        spacing * 0.16
+      ).filter((p) => hypot(p.x - this.worldCenter.x, p.y - this.worldCenter.y) <= limit);
+      const clear = [];
+      const blocked = [];
+      for (const site of sites) {
+        (this.openingKeepout(site) ? blocked : clear).push(site);
       }
-      sites.sort(
-        (a, b) =>
-          hypot(a.x - this.worldCenter.x, a.y - this.worldCenter.y) -
-          hypot(b.x - this.worldCenter.x, b.y - this.worldCenter.y)
-      );
-      this.floaters = sites.slice(0, this.classicLetterGoal).map((p) => this.makeFloater(p));
+      const picked = shuffle(clear).concat(shuffle(blocked)).slice(0, this.classicLetterGoal);
+      this.floaters = picked.map((p) => this.makeFloater(p));
       this.classicLetterQuota = this.floaters.length;
       this.classicLettersRemaining = this.classicLetterQuota;
     }
@@ -2055,8 +2152,9 @@
       floater.position.y = this.worldCenter.y + ny * limit;
       const along = floater.velocity.x * nx + floater.velocity.y * ny;
       if (along > 0) {
-        floater.velocity.x -= (1 + this.floaterRestitution) * along * nx;
-        floater.velocity.y -= (1 + this.floaterRestitution) * along * ny;
+        const bounce = 1 + (floater.restitution ?? this.floaterRestitution);
+        floater.velocity.x -= bounce * along * nx;
+        floater.velocity.y -= bounce * along * ny;
       }
     }
 
@@ -2106,7 +2204,7 @@
     }
 
     swallowFloaters() {
-      if (this.spawnProtect > 0 || this.isDead || this.hasWon || this.isTimeUp) return;
+      if (this.awaitingSteer || this.spawnProtect > 0 || this.isDead || this.hasWon || this.isTimeUp) return;
       const mouth = this.glyphs[0] ? this.glyphs[0].position : this.head;
       const mouthRadius = this.radius(this.fontSize) + this.floaterGap + this.mouthReach;
       const capacity = this.mode === "dailyWord" ? this.word.length : this.timeAttackSlotCeiling;
@@ -2129,6 +2227,7 @@
         floater.ingest = 0.0001;
         floater.ingestOrigin = { ...floater.position };
         floater.velocity = { x: 0, y: 0 };
+        this.spawnEatCrumbs(floater);
         reserved += 1;
         if (this.onLetterEaten) this.onLetterEaten();
       }
@@ -2159,6 +2258,56 @@
         floater.ingest = 0;
         floater.visualScale = 1;
       } else this.recycle(index);
+    }
+
+    spawnEatCrumbs(floater) {
+      const origin = floater.position;
+      const count = 6 + ((Math.random() * 4) | 0);
+      const inheritX = Math.cos(this.heading) * this.speed * this.eatCrumbInherit;
+      const inheritY = Math.sin(this.heading) * this.speed * this.eatCrumbInherit;
+      const spread = (floater.fontSize || this.fontSize) * 0.28;
+      for (let i = 0; i < count; i++) {
+        const theta = (TAU * i) / count + rand(-0.35, 0.35);
+        const speed = rand(170, 390);
+        const size = rand(10, 17);
+        const ox = Math.cos(theta) * rand(0, spread);
+        const oy = Math.sin(theta) * rand(0, spread);
+        const vx = Math.cos(theta) * speed + inheritX;
+        const vy = Math.sin(theta) * speed + inheritY;
+        this.eatCrumbs.push({
+          character: floater.character,
+          position: { x: origin.x + ox, y: origin.y + oy },
+          velocity: { x: vx, y: vy },
+          angle: rand(-PI, PI),
+          spin: (ox * vy - oy * vx) / Math.max(size * size, 1) + rand(-8, 8),
+          size,
+          radius: size * 0.42,
+          restitution: this.eatCrumbRestitution,
+          age: 0,
+          life: rand(0.55, 0.95),
+        });
+      }
+      if (this.eatCrumbs.length > this.eatCrumbMax) {
+        this.eatCrumbs.splice(0, this.eatCrumbs.length - this.eatCrumbMax);
+      }
+    }
+
+    updateEatCrumbs(step) {
+      if (!this.eatCrumbs.length) return;
+      const drag = Math.exp(-this.eatCrumbDrag * step);
+      const gravity = this.eatCrumbGravity * step;
+      for (const crumb of this.eatCrumbs) {
+        crumb.age += step;
+        crumb.velocity.y += gravity;
+        crumb.velocity.x *= drag;
+        crumb.velocity.y *= drag;
+        crumb.spin *= drag;
+        crumb.position.x += crumb.velocity.x * step;
+        crumb.position.y += crumb.velocity.y * step;
+        crumb.angle += crumb.spin * step;
+        this.bounceOffRim(crumb);
+      }
+      this.eatCrumbs = this.eatCrumbs.filter((crumb) => crumb.age < crumb.life);
     }
 
     cancelIngests() {
@@ -2194,6 +2343,7 @@
       floater.visualScale = 1;
       floater.seenByCamera = false;
       floater.isCollected = false;
+      floater.ghosts = null;
     }
 
     shoulderFloatersAside() {
@@ -2451,6 +2601,7 @@
         opacity: letter.opacity,
         scale: this.drawnScale(letter),
         glow: Math.sin(PI * letter.wordGlow),
+        isHead: index === 0,
       };
     }
   }
@@ -2508,6 +2659,14 @@
       this.unlocked = false;
       this.musicEnabled = true;
       this.sfxEnabled = true;
+      this.trippy = false;
+      this.ctx = null;
+      this.input = null;
+      this.musicIn = null;
+      this.dry = null;
+      this.wet = null;
+      this.scoreWet = null;
+      this.sources = new WeakMap();
       this.bed = this.looping(this.url("Snakespare BG Loop", "aac"));
       this.lobby = this.looping(this.url("lobby", "aac"));
       document.body.append(this.bed, this.lobby);
@@ -2524,14 +2683,148 @@
       el.preload = "auto";
       el.volume = LOOP_VOLUME;
       el.setAttribute("playsinline", "");
+      el.crossOrigin = "anonymous";
       return el;
     }
 
     unlock() {
+      this.ensureGraph();
       if (this.unlocked) return;
       this.unlocked = true;
       this.bed.load();
       this.lobby.load();
+    }
+
+    ensureGraph() {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      if (!this.ctx) {
+        this.ctx = new AudioCtx();
+        this.buildGraph();
+        this.connectElement(this.bed, this.musicIn);
+        this.connectElement(this.lobby, this.musicIn);
+        this.applyTrippyMix(true);
+      }
+      if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+      return this.ctx;
+    }
+
+    buildGraph() {
+      const ctx = this.ctx;
+      this.input = ctx.createGain();
+      this.musicIn = ctx.createGain();
+      this.dry = ctx.createGain();
+      this.wet = ctx.createGain();
+      this.scoreWet = ctx.createGain();
+      this.musicIn.connect(this.input);
+      this.input.connect(this.dry);
+
+      const delayL = ctx.createDelay(1.5);
+      const delayR = ctx.createDelay(1.5);
+      delayL.delayTime.value = 0.31;
+      delayR.delayTime.value = 0.47;
+      const fbL = ctx.createGain();
+      const fbR = ctx.createGain();
+      fbL.gain.value = 0.4;
+      fbR.gain.value = 0.36;
+      const delayTone = ctx.createBiquadFilter();
+      delayTone.type = "lowpass";
+      delayTone.frequency.value = 2400;
+      const merge = ctx.createChannelMerger(2);
+      this.input.connect(delayL);
+      this.input.connect(delayR);
+      delayL.connect(fbL);
+      delayR.connect(fbR);
+      fbL.connect(delayR);
+      fbR.connect(delayL);
+      delayL.connect(merge, 0, 0);
+      delayR.connect(merge, 0, 1);
+      merge.connect(delayTone);
+      delayTone.connect(this.wet);
+
+      const convolver = ctx.createConvolver();
+      convolver.buffer = this.makeImpulse(2.6, 2.3);
+      const reverbSend = ctx.createGain();
+      reverbSend.gain.value = 0.85;
+      this.input.connect(reverbSend);
+      reverbSend.connect(convolver);
+      convolver.connect(this.wet);
+
+      const wetShelf = ctx.createBiquadFilter();
+      wetShelf.type = "highpass";
+      wetShelf.frequency.value = 160;
+      const scoreDelay = ctx.createDelay(1);
+      scoreDelay.delayTime.value = 0.26;
+      const scoreFb = ctx.createGain();
+      scoreFb.gain.value = 0.24;
+      const scoreTone = ctx.createBiquadFilter();
+      scoreTone.type = "lowpass";
+      scoreTone.frequency.value = 2800;
+      this.musicIn.connect(scoreDelay);
+      scoreDelay.connect(scoreFb);
+      scoreFb.connect(scoreDelay);
+      scoreDelay.connect(scoreTone);
+      scoreTone.connect(this.scoreWet);
+
+      this.dry.connect(ctx.destination);
+      this.wet.connect(wetShelf);
+      wetShelf.connect(ctx.destination);
+      this.scoreWet.connect(ctx.destination);
+    }
+
+    makeImpulse(seconds, decay) {
+      const rate = this.ctx.sampleRate;
+      const length = Math.floor(rate * seconds);
+      const impulse = this.ctx.createBuffer(2, length, rate);
+      for (let channel = 0; channel < 2; channel++) {
+        const data = impulse.getChannelData(channel);
+        for (let i = 0; i < length; i++) {
+          data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+        }
+      }
+      return impulse;
+    }
+
+    connectElement(el, dest) {
+      const bus = dest || this.input;
+      if (!this.ctx || !bus) return;
+      let source = this.sources.get(el);
+      if (source) return source;
+      try {
+        source = this.ctx.createMediaElementSource(el);
+        source.connect(bus);
+        this.sources.set(el, source);
+      } catch (_) {
+        /* already connected */
+      }
+      return source;
+    }
+
+    applyTrippyMix(immediate) {
+      if (!this.dry || !this.wet || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const dry = this.trippy ? 0.68 : 1;
+      const wet = this.trippy ? 0.58 : 0;
+      const score = this.trippy ? 0.34 : 0;
+      if (immediate) {
+        this.dry.gain.setValueAtTime(dry, now);
+        this.wet.gain.setValueAtTime(wet, now);
+        if (this.scoreWet) this.scoreWet.gain.setValueAtTime(score, now);
+        return;
+      }
+      this.dry.gain.cancelScheduledValues(now);
+      this.wet.gain.cancelScheduledValues(now);
+      this.dry.gain.setTargetAtTime(dry, now, 0.08);
+      this.wet.gain.setTargetAtTime(wet, now, 0.08);
+      if (this.scoreWet) {
+        this.scoreWet.gain.cancelScheduledValues(now);
+        this.scoreWet.gain.setTargetAtTime(score, now, 0.08);
+      }
+    }
+
+    setTrippy(on) {
+      this.trippy = !!on;
+      if (this.ctx) this.applyTrippyMix(false);
     }
 
     setRate(rate) {
@@ -2548,6 +2841,7 @@
     playBed() {
       this.stopLobby();
       if (!this.musicEnabled) return;
+      this.ensureGraph();
       this.bed.currentTime = 0;
       this.bed.volume = LOOP_VOLUME;
       this.setRate(1);
@@ -2556,6 +2850,7 @@
 
     resumeBed() {
       if (!this.musicEnabled) return;
+      this.ensureGraph();
       this.bed.volume = LOOP_VOLUME;
       if (this.bed.paused) this.bed.play().catch(() => {});
     }
@@ -2573,6 +2868,7 @@
     playLobby() {
       this.stopBed();
       if (!this.musicEnabled) return;
+      this.ensureGraph();
       this.lobby.volume = LOOP_VOLUME;
       if (this.lobby.paused) this.lobby.play().catch(() => {});
     }
@@ -2611,8 +2907,20 @@
 
     playClip(src) {
       if (!this.sfxEnabled) return;
+      this.ensureGraph();
       const sfx = new Audio(src);
+      sfx.preload = "auto";
+      sfx.setAttribute("playsinline", "");
+      sfx.crossOrigin = "anonymous";
+      if (this.ctx && this.input) this.connectElement(sfx);
       sfx.play().catch(() => {});
+      sfx.addEventListener("ended", () => {
+        const source = this.sources.get(sfx);
+        if (source) {
+          try { source.disconnect(); } catch (_) { /* already disconnected */ }
+          this.sources.delete(sfx);
+        }
+      });
     }
 
     setMusicEnabled(on) {
@@ -2653,11 +2961,11 @@
   const bank = new WordBank(puzzles);
   const HOWTO = {
     dailyWord:
-      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, H hints, Q purges, P pauses.\n\nEat the letters to spell one word, once a day.",
+      "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nEat the letters to spell one word, once a day.",
     classic:
-      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, P pauses.\n\nCollect every letter on the board. Touching your own body or the edge of the arena ends the run.",
+      "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, Q or Space pauses.\n\nCollect every letter on the board. Touching your own body or the edge of the arena ends the run.",
     timeAttack:
-      "Steer with W A S D or the arrow keys.\nShift boosts, Space brakes, H hints, Q purges, P pauses.\n\nLand 3 words before the clock hits zero.",
+      "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nLand 3 words before the clock hits zero.",
   };
   const RULES = {
     dailyWord:
@@ -2673,7 +2981,7 @@
   window.__titleMarquee = titleMarquee;
   const score = new Score();
   const audio = new GameAudio();
-  const settings = { music: true, sfx: true, invert: false, speed: null };
+  const settings = { music: true, sfx: true, invert: false, chroma: true, trippy: false, speed: null, theme: "bw" };
   let startScreen = "root";
   let howtoMode = "dailyWord";
 
@@ -2684,8 +2992,13 @@
   const pauseEl = document.getElementById("pause");
   const overEl = document.getElementById("over");
   const topMeter = document.getElementById("top-meter");
+  const topBar = document.getElementById("top-bar");
+  const topBarFill = document.getElementById("top-bar-fill");
   const scoreLine = document.getElementById("score-line");
+  const wordBar = document.getElementById("word-bar");
+  const wordSlots = [...wordBar.querySelectorAll(".hud-word-slot")];
   const hintLine = document.getElementById("hint-line");
+  const steerLine = document.getElementById("steer-line");
   const boostBtn = document.getElementById("boost-btn");
   const hintBtn = document.getElementById("hint-btn");
   const pauseBtn = document.getElementById("pause-btn");
@@ -2697,18 +3010,68 @@
   let currentMode = "dailyWord";
   let currentPuzzle = null;
   let hintIndex = 0;
+  let hintTimer = 0;
+  let hintRemaining = 0;
+  let hintDeadline = 0;
   const keys = new Set();
+  const POINTER_DEADZONE = 18;
+  const pointer = {
+    held: false,
+    id: null,
+    x: 0,
+    y: 0,
+    lastAim: null,
+  };
   let lastNow = 0;
+  let frameTime = 0;
+  const TRAIL_FADE = 0.84;
+  const trailA = { canvas: document.createElement("canvas"), ctx: null };
+  const trailB = { canvas: document.createElement("canvas"), ctx: null };
+  trailA.ctx = trailA.canvas.getContext("2d");
+  trailB.ctx = trailB.canvas.getContext("2d");
+  let trailFront = trailA;
+  let trailBack = trailB;
+  let trailCam = { x: 0, y: 0 };
+  let trailReady = false;
+  const GRID_SPACING = 52;
+  const GRID_DOT_R = 1.15;
+  let gridDotCrush = new Map();
+  let lastGridDotTime = 0;
+  const GRID_DOT_CRUSH_IN = 0.42;
+  const GRID_DOT_CRUSH_OUT = 0.58;
+
+  function hexToRgb(hex) {
+    const raw = String(hex || "").replace("#", "");
+    const n = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+    const int = parseInt(n, 16);
+    if (Number.isNaN(int)) return "255,255,255";
+    return `${(int >> 16) & 255},${(int >> 8) & 255},${int & 255}`;
+  }
 
   function inkAlpha(alpha) {
-    const value = settings.invert ? "1,1,1" : "255,255,255";
-    return `rgba(${value},${alpha})`;
+    return `rgba(${hexToRgb(INK)},${alpha})`;
   }
 
   function applyAppearance() {
-    INK = settings.invert ? "#010101" : "#ffffff";
-    CANVAS_COLOR = settings.invert ? "#ffffff" : "#010101";
-    document.documentElement.classList.toggle("invert", settings.invert);
+    const key = THEMES[settings.theme] ? settings.theme : "bw";
+    const theme = THEMES[key];
+    INK = settings.invert ? theme.canvas : theme.ink;
+    CANVAS_COLOR = settings.invert ? theme.ink : theme.canvas;
+    const root = document.documentElement;
+    root.style.setProperty("--canvas", CANVAS_COLOR);
+    root.style.setProperty("--ink", INK);
+    root.style.setProperty("--muted", `rgba(${hexToRgb(INK)}, 0.55)`);
+    root.style.setProperty("--theme-black", theme.canvas);
+    root.style.setProperty("--theme-ink", theme.ink);
+    const canvasRgb = hexToRgb(CANVAS_COLOR).split(",").map(Number);
+    root.classList.toggle("invert", settings.invert);
+    root.classList.toggle("retro", settings.chroma !== false);
+    root.classList.toggle("chroma", settings.chroma !== false);
+    root.classList.toggle("trippy", !!settings.trippy);
+    root.classList.toggle("black-canvas", Math.max(...canvasRgb) <= 8);
+    root.dataset.theme = key;
+    if (!settings.trippy) clearMotionTrail();
+    audio.setTrippy(!!settings.trippy);
   }
 
   function persistSettings() {
@@ -2719,6 +3082,10 @@
     try {
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
       if (saved && typeof saved === "object") Object.assign(settings, saved);
+      if (!THEMES[settings.theme]) settings.theme = "bw";
+      if (typeof settings.chroma !== "boolean") settings.chroma = true;
+      settings.trippy = !!settings.trippy;
+      delete settings.noise;
     } catch (_) {
       /* keep defaults */
     }
@@ -2743,15 +3110,77 @@
     return Math.atan2(y, x);
   }
 
+  function headingFromStartKeys() {
+    return headingFromKeys();
+  }
+
+  function headingFromPointer() {
+    if (!pointer.held) return null;
+    const dx = pointer.x - canvas.clientWidth / 2;
+    const dy = pointer.y - canvas.clientHeight / 2;
+    if (hypot(dx, dy) < POINTER_DEADZONE) return pointer.lastAim;
+    pointer.lastAim = Math.atan2(dy, dx);
+    return pointer.lastAim;
+  }
+
+  function noteSteer(heading) {
+    if (!playing || paused || overlayOpen || !engine.awaitingSteer || engine.isDead || engine.hasWon) return;
+    engine.awaitingSteer = false;
+    if (heading != null) engine.desiredHeading = heading;
+    engine.updateCamera();
+    steerLine.classList.add("hidden");
+  }
+
+  function pointerFromEvent(event) {
+    const rect = canvas.getBoundingClientRect();
+    pointer.x = event.clientX - rect.left;
+    pointer.y = event.clientY - rect.top;
+  }
+
+  function beginPointerSteer(event) {
+    pointer.held = true;
+    pointer.id = event.pointerId;
+    pointer.lastAim = null;
+    pointerFromEvent(event);
+    const heading = headingFromPointer() ?? engine.heading;
+    if (engine.awaitingSteer) noteSteer(heading);
+    else engine.desiredHeading = heading;
+    if (engine.mode === "dailyWord") clearHint();
+    try {
+      canvas.setPointerCapture(event.pointerId);
+    } catch (_) {
+      /* capture is best-effort */
+    }
+  }
+
+  function endPointerSteer(event) {
+    if (pointer.id != null && event && event.pointerId !== pointer.id) return;
+    if (pointer.id != null) {
+      try {
+        canvas.releasePointerCapture(pointer.id);
+      } catch (_) {
+        /* already released */
+      }
+    }
+    pointer.held = false;
+    pointer.id = null;
+  }
+
+  function viewportSize() {
+    const vv = window.visualViewport;
+    if (vv) return { w: Math.round(vv.width), h: Math.round(vv.height) };
+    return { w: window.innerWidth, h: window.innerHeight };
+  }
+
   function sizeCanvas() {
     const dpr = Math.max(1, window.devicePixelRatio || 1);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = viewportSize();
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = w + "px";
     canvas.style.height = h + "px";
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    sizeMotionTrail(canvas.width, canvas.height);
     return { w, h };
   }
 
@@ -2764,6 +3193,7 @@
       engine.cruiseSpeed = settings.speed;
       engine.speed = settings.speed;
     }
+    applyTrippyPace();
     score.reset(engine.word.length);
     engine.onLetterSwallowed = (ok) => score.letter(ok);
     engine.onWordScored = () => {
@@ -2772,17 +3202,24 @@
     engine.onLetterEaten = () => audio.playEat(engine.mode === "classic");
     engine.onFireworkBurst = () => audio.playEffect("win_fireworks");
     hintIndex = 0;
+    cancelHintTimer();
     hintLine.classList.add("hidden");
     engine.timeScale = 1;
     playing = true;
     paused = false;
     overlayOpen = false;
+    pauseBtn.classList.remove("playing");
+    pauseBtn.setAttribute("aria-label", "pause");
     showStartRoot();
     start.classList.add("hidden");
+    start.classList.remove("over-run");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
     hud.classList.remove("hidden");
     lastNow = 0;
+    gridDotCrush = new Map();
+    lastGridDotTime = 0;
+    clearMotionTrail();
     audio.unlock();
     audio.resetEatCycle();
     audio.playEffect("gamestart", "m4a");
@@ -2793,17 +3230,27 @@
     playing = false;
     paused = false;
     overlayOpen = false;
+    pauseBtn.classList.remove("playing");
+    pauseBtn.setAttribute("aria-label", "pause");
+    cancelHintTimer();
+    hintLine.classList.add("hidden");
+    endPointerSteer();
     hud.classList.add("hidden");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
     showStartRoot();
     start.classList.remove("hidden");
+    start.classList.remove("over-run");
     audio.stopBed();
     audio.playLobby();
+    gridDotCrush = new Map();
+    lastGridDotTime = 0;
+    clearMotionTrail();
   }
 
   function showOver() {
     overlayOpen = true;
+    endPointerSteer();
     const total = score.total(engine.hasWon, engine.mode);
     ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     document.getElementById("epitaph").textContent = engine.epitaph || "";
@@ -2812,26 +3259,27 @@
   }
 
   function drawStartGrid(w, h) {
-    const spacing = 52;
-    const r = 1.15;
+    const spacing = GRID_SPACING;
+    const r = GRID_DOT_R;
     ctx.fillStyle = inkAlpha(0.32);
     const startX = -spacing;
     const startY = -spacing;
+    const time = performance.now() / 1000;
     let row = Math.floor(startY / spacing);
     for (let y = startY; y <= h + spacing; y += spacing, row++) {
       const offset = row % 2 ? spacing / 2 : 0;
       for (let x = startX + offset; x <= w + spacing; x += spacing) {
+        const spot = trippyOffset(x, y, time);
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
+        ctx.arc(spot.x, spot.y, r, 0, TAU);
         ctx.fill();
       }
     }
   }
 
   function menuHole(w, h) {
-    const m1 = Math.max(Math.min(w * 0.31, 140), 72);
-    const pad = m1 * 0.48 + 42;
-    const cullPad = 14;
+    const pad = 36;
+    const cullPad = 18;
     const el = document.querySelector("#start .start-menu [data-screen]:not(.hidden)");
     const rect = el
       ? el.getBoundingClientRect()
@@ -2854,23 +3302,25 @@
     ctx.fillRect(0, 0, w, h);
     drawStartGrid(w, h);
     if (startScreen !== "score" && startScreen !== "rules-detail") {
+      titleMarquee.pinKeep = pinMarqueeKeep(startScreen);
       titleMarquee.draw(ctx, w, h, menuHole(w, h));
     }
   }
 
   function draw() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const { w, h } = viewportSize();
     ctx.fillStyle = CANVAS_COLOR;
     ctx.fillRect(0, 0, w, h);
     if (!playing) {
       drawStartGrid(w, h);
       if (startScreen !== "score" && startScreen !== "rules-detail") {
+        titleMarquee.pinKeep = pinMarqueeKeep(startScreen);
         titleMarquee.draw(ctx, w, h, menuHole(w, h));
       }
       return;
     }
 
+    frameTime = performance.now() / 1000;
     const cam = engine.camera;
     ctx.save();
     ctx.translate(-cam.x, -cam.y);
@@ -2882,15 +3332,85 @@
     };
     drawGrid(cam, w, h);
     drawWorldBounds(arena);
+    ctx.restore();
+    if (settings.trippy && playing) {
+      if (!paused) updateMotionTrail(cam);
+      drawMotionTrail();
+    }
+    ctx.save();
+    ctx.translate(-cam.x, -cam.y);
     drawFloaters();
     drawFireworks();
     drawGlyphs();
+    drawEatCrumbs();
     ctx.restore();
   }
 
+  function gridDotKey(x, y) {
+    return `${x},${y}`;
+  }
+
+  function stampGridCrush(crush, px, py, inner, outer) {
+    const spacing = GRID_SPACING;
+    const range = outer;
+    const outer2 = range * range;
+    const startY = Math.floor((py - range) / spacing) * spacing;
+    const endY = Math.ceil((py + range) / spacing) * spacing;
+    for (let y = startY; y <= endY; y += spacing) {
+      const offset = y / spacing % 2 ? spacing / 2 : 0;
+      const startX = Math.floor((px - range - offset) / spacing) * spacing + offset;
+      for (let x = startX; x <= px + range; x += spacing) {
+        const dx = x - px;
+        const dy = y - py;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > outer2) continue;
+        const d = Math.sqrt(d2);
+        let target = 0;
+        if (d > inner) {
+          const t = (d - inner) / Math.max(outer - inner, 1e-6);
+          target = t * t * (3 - 2 * t);
+        }
+        const key = gridDotKey(x, y);
+        const prev = crush.get(key);
+        if (prev == null || target < prev) crush.set(key, target);
+      }
+    }
+  }
+
+  function snakeGridCrush() {
+    const crush = new Map();
+    const glyphs = engine.glyphs;
+    if (!glyphs.length) return crush;
+    const inner = engine.fontSize * 0.5;
+    const outer = engine.fontSize * 1.05;
+    let prev = null;
+    for (const glyph of glyphs) {
+      const p = glyph.position;
+      const grow = glyph.scale || 1;
+      stampGridCrush(crush, p.x, p.y, inner * grow, outer * grow);
+      if (prev) {
+        const dx = p.x - prev.x;
+        const dy = p.y - prev.y;
+        const span = hypot(dx, dy);
+        const steps = Math.max(1, Math.ceil(span / 16));
+        for (let i = 1; i < steps; i++) {
+          const t = i / steps;
+          stampGridCrush(crush, prev.x + dx * t, prev.y + dy * t, inner, outer);
+        }
+      }
+      prev = p;
+    }
+    return crush;
+  }
+
   function drawGrid(cam, w, h) {
-    const spacing = 52;
-    const r = 1.15;
+    const spacing = GRID_SPACING;
+    const r = GRID_DOT_R;
+    const now = performance.now() / 1000;
+    const dt = lastGridDotTime ? Math.min(0.05, Math.max(0, now - lastGridDotTime)) : 1 / 60;
+    lastGridDotTime = now;
+    const crush = snakeGridCrush();
+    const nextCrush = new Map();
     const cx = engine.worldCenter.x;
     const cy = engine.worldCenter.y;
     ctx.fillStyle = inkAlpha(0.32);
@@ -2901,43 +3421,243 @@
       const offset = row % 2 ? spacing / 2 : 0;
       for (let x = startX + offset; x <= cam.x + w + spacing; x += spacing) {
         if (hypot(x - cx, y - cy) > engine.worldRadius) continue;
+        const key = gridDotKey(x, y);
+        const target = 1 - (crush.get(key) ?? 1);
+        const prev = gridDotCrush.get(key) ?? 0;
+        const duration = target > prev ? GRID_DOT_CRUSH_IN : GRID_DOT_CRUSH_OUT;
+        const step = dt / duration;
+        const amount = prev + clamp(target - prev, -step, step);
+        nextCrush.set(key, amount);
+        const scale = 1 - easeInOutCubic(amount);
+        if (scale < 0.001) continue;
+        const spot = trippyOffset(x, y, now);
         ctx.beginPath();
-        ctx.arc(x, y, r, 0, TAU);
+        ctx.arc(spot.x, spot.y, r * scale, 0, TAU);
         ctx.fill();
       }
     }
+    gridDotCrush = nextCrush;
   }
 
   function drawWorldBounds(arena) {
+    const cx = engine.worldCenter.x;
+    const cy = engine.worldCenter.y;
+    const r = arena.r;
+    const cam = engine.camera;
+    const view = viewportSize();
+    const vw = engine.viewport.w || view.w;
+    const vh = engine.viewport.h || view.h;
+    const inner = Math.max(0, r - 44);
+    const outer = r + 220;
+    const rimT = (r - inner) / Math.max(outer - inner, 1);
+    const glow = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    glow.addColorStop(0, inkAlpha(0));
+    glow.addColorStop(Math.max(0, rimT - 0.1), inkAlpha(0.025));
+    glow.addColorStop(Math.max(0, rimT - 0.03), inkAlpha(0.08));
+    glow.addColorStop(rimT, inkAlpha(0.16));
+    glow.addColorStop(Math.min(1, rimT + 0.07), inkAlpha(0.1));
+    glow.addColorStop(Math.min(1, rimT + 0.22), inkAlpha(0.045));
+    glow.addColorStop(0.72, inkAlpha(0.018));
+    glow.addColorStop(1, inkAlpha(0));
+
     ctx.save();
+    ctx.fillStyle = glow;
+    ctx.fillRect(cam.x - 4, cam.y - 4, vw + 8, vh + 8);
     ctx.beginPath();
-    ctx.arc(engine.worldCenter.x, engine.worldCenter.y, arena.r, 0, TAU);
-    ctx.strokeStyle = inkAlpha(0.18);
-    ctx.lineWidth = 5;
+    ctx.arc(cx, cy, r, 0, TAU);
+    ctx.strokeStyle = inkAlpha(0.1);
+    ctx.lineWidth = 2.5;
     ctx.stroke();
-    ctx.strokeStyle = inkAlpha(0.85);
-    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = inkAlpha(0.55);
+    ctx.lineWidth = 1;
     ctx.stroke();
     ctx.restore();
   }
 
-  function drawFloaters() {
-    const cam = engine.camera;
+  function paintChromaFringe(target, text, amount = 1) {
+    if (settings.chroma === false || amount <= 0) return;
+    let spread = CHROMA_SPREAD * amount;
+    let dy = 0;
+    if (settings.trippy) {
+      const t = performance.now() / 1000;
+      spread = (3.4 + Math.sin(t * 2.3) * 0.9) * amount;
+      dy = Math.sin(t * 1.6) * 0.45 * amount;
+    }
+    const alpha = target.globalAlpha;
+    target.globalAlpha = alpha * 0.9 * amount;
+    target.fillStyle = "#ff2a3a";
+    target.fillText(text, spread, dy);
+    target.fillStyle = "#22d7ff";
+    target.fillText(text, -spread, -dy);
+    target.globalAlpha = alpha;
+    target.fillStyle = INK;
+  }
+
+  function trippyOffset(x, y, time) {
+    if (!settings.trippy) return { x, y };
+    return {
+      x: x + Math.sin(y * 0.045 + time * 0.7) * 22 + Math.sin(x * 0.02 + time) * 10,
+      y: y + Math.cos(x * 0.04 + time * 0.55) * 18 + Math.cos(y * 0.03 + time * 0.4) * 8,
+    };
+  }
+
+  function trippyLetterScale(time, phase) {
+    return 0.72 + 0.46 * (0.5 + 0.5 * Math.sin(time * 0.75 + phase));
+  }
+
+  function sizeMotionTrail(pixelW, pixelH) {
+    for (const layer of [trailA, trailB]) {
+      if (layer.canvas.width !== pixelW || layer.canvas.height !== pixelH) {
+        layer.canvas.width = pixelW;
+        layer.canvas.height = pixelH;
+        trailReady = false;
+      }
+    }
+  }
+
+  function clearMotionTrail() {
+    trailReady = false;
+    for (const layer of [trailA, trailB]) {
+      const g = layer.ctx;
+      if (!g || !layer.canvas.width) continue;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.clearRect(0, 0, layer.canvas.width, layer.canvas.height);
+    }
+  }
+
+  function stampTrailLetter(g, x, y, angle, scale, fontSize, ch, alpha) {
+    if (alpha < 0.02) return;
+    g.save();
+    g.globalAlpha = alpha;
+    g.translate(x, y);
+    g.rotate(angle);
+    g.scale(scale, scale);
+    g.fillStyle = INK;
+    g.font = `700 ${fontSize}px ${FONT_NAME}`;
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    g.fillText(ch, 0, 0);
+    g.restore();
+  }
+
+  function updateMotionTrail(cam) {
+    const pw = canvas.width;
+    const ph = canvas.height;
+    if (!pw || !ph) return;
+    sizeMotionTrail(pw, ph);
+    const src = trailFront;
+    const dst = trailBack;
+    const dpr = pw / Math.max(canvas.clientWidth || 1, 1);
+    dst.ctx.setTransform(1, 0, 0, 1, 0, 0);
+    dst.ctx.clearRect(0, 0, pw, ph);
+    if (trailReady) {
+      const dx = (trailCam.x - cam.x) * dpr;
+      const dy = (trailCam.y - cam.y) * dpr;
+      dst.ctx.globalAlpha = TRAIL_FADE;
+      dst.ctx.drawImage(src.canvas, dx, dy);
+      dst.ctx.globalAlpha = 1;
+    }
+    dst.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const time = frameTime;
+    for (const glyph of engine.glyphs) {
+      stampTrailLetter(
+        dst.ctx,
+        glyph.position.x - cam.x,
+        glyph.position.y - cam.y,
+        glyph.angle,
+        glyph.scale || 1,
+        engine.fontSize,
+        glyph.character,
+        0.42 * (glyph.opacity ?? 1)
+      );
+    }
     for (const floater of engine.floaters) {
       if (floater.isCollected) continue;
       if (!engine.inView(floater.position, 80)) continue;
-      ctx.save();
-      ctx.globalAlpha = floater.opacity * Math.min(1, floater.visualScale * 1.4);
-      ctx.translate(floater.position.x, floater.position.y);
-      ctx.rotate(floater.angle);
-      ctx.scale(floater.visualScale, floater.visualScale);
-      ctx.fillStyle = INK;
-      ctx.font = `700 ${floater.fontSize}px ${FONT_NAME}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(floater.character, 0, 0);
-      ctx.restore();
+      const breathe = trippyLetterScale(time, floater.pulsePhase || (floater.pulsePhase = Math.random() * TAU));
+      const spot = trippyOffset(floater.position.x, floater.position.y, time);
+      stampTrailLetter(
+        dst.ctx,
+        spot.x - cam.x,
+        spot.y - cam.y,
+        floater.angle,
+        (floater.visualScale || 1) * breathe,
+        floater.fontSize,
+        floater.character,
+        0.42 * (floater.opacity ?? 1) * Math.min(1, (floater.visualScale || 1) * 1.4)
+      );
     }
+    for (const crumb of engine.eatCrumbs || []) {
+      if (!engine.inView(crumb.position, crumb.size)) continue;
+      const t = clamp(crumb.age / crumb.life, 0, 1);
+      const fade = t < 0.58 ? 1 : 1 - easeOut((t - 0.58) / 0.42);
+      stampTrailLetter(
+        dst.ctx,
+        crumb.position.x - cam.x,
+        crumb.position.y - cam.y,
+        crumb.angle,
+        1,
+        crumb.size,
+        crumb.character,
+        fade * 0.42
+      );
+    }
+    trailFront = dst;
+    trailBack = src;
+    trailCam.x = cam.x;
+    trailCam.y = cam.y;
+    trailReady = true;
+  }
+
+  function drawMotionTrail() {
+    if (!trailReady) return;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(trailFront.canvas, 0, 0);
+    ctx.restore();
+  }
+
+  function drawFloaterGlyph(target, floater, x, y, angle, scale, alpha, fringe) {
+    target.save();
+    target.globalAlpha = alpha;
+    target.translate(x, y);
+    target.rotate(angle);
+    target.scale(scale, scale);
+    target.fillStyle = INK;
+    target.font = `700 ${floater.fontSize}px ${FONT_NAME}`;
+    target.textAlign = "center";
+    target.textBaseline = "middle";
+    if (fringe) paintChromaFringe(target, floater.character);
+    target.fillText(floater.character, 0, 0);
+    target.restore();
+  }
+
+  function drawFloaters() {
+    const time = frameTime || performance.now() / 1000;
+    for (const floater of engine.floaters) {
+      if (floater.isCollected) continue;
+      if (!engine.inView(floater.position, 80)) continue;
+      const breathe = settings.trippy
+        ? trippyLetterScale(time, floater.pulsePhase || (floater.pulsePhase = Math.random() * TAU))
+        : 1;
+      const spot = trippyOffset(floater.position.x, floater.position.y, time);
+      drawFloaterGlyph(
+        ctx,
+        floater,
+        spot.x,
+        spot.y,
+        floater.angle,
+        floater.visualScale * breathe,
+        floater.opacity * Math.min(1, floater.visualScale * 1.4),
+        true
+      );
+    }
+  }
+
+  function heroStrobe() {
+    const period = 2.2;
+    const wave = (Math.sin((performance.now() / 1000) * TAU / period) + 1) * 0.5;
+    return 0.28 + wave * 0.72;
   }
 
   function drawGlyphs() {
@@ -2946,18 +3666,47 @@
     ctx.textBaseline = "middle";
     engine.glyphs.forEach((glyph) => {
       ctx.save();
-      ctx.globalAlpha = glyph.opacity;
       ctx.translate(glyph.position.x, glyph.position.y);
       ctx.rotate(glyph.angle);
       ctx.scale(glyph.scale, glyph.scale);
-      if (glyph.glow > 0.02) {
-        ctx.shadowColor = INK;
-        ctx.shadowBlur = 18 * glyph.glow;
-      }
       ctx.font = `700 ${engine.fontSize}px ${FONT_NAME}`;
+      const glow = Math.max(glyph.glow || 0, glyph.isHead && engine.awaitingSteer ? heroStrobe() : 0);
+      if (glow > 0.02) {
+        ctx.save();
+        ctx.globalAlpha = glyph.opacity * glow * 0.9;
+        ctx.filter = "blur(12px)";
+        ctx.fillText(glyph.character, 0, 0);
+        ctx.restore();
+        ctx.save();
+        ctx.globalAlpha = glyph.opacity * glow;
+        ctx.filter = "blur(5px)";
+        ctx.fillText(glyph.character, 0, 0);
+        ctx.restore();
+      }
+      ctx.globalAlpha = glyph.opacity;
+      paintChromaFringe(ctx, glyph.character);
       ctx.fillText(glyph.character, 0, 0);
       ctx.restore();
     });
+  }
+
+  function drawEatCrumbs() {
+    if (!engine.eatCrumbs.length) return;
+    ctx.fillStyle = INK;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (const crumb of engine.eatCrumbs) {
+      if (!engine.inView(crumb.position, crumb.size)) continue;
+      const t = clamp(crumb.age / crumb.life, 0, 1);
+      const fade = t < 0.58 ? 1 : 1 - easeOut((t - 0.58) / 0.42);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.translate(crumb.position.x, crumb.position.y);
+      ctx.rotate(crumb.angle);
+      ctx.font = `700 ${crumb.size}px ${FONT_NAME}`;
+      ctx.fillText(crumb.character, 0, 0);
+      ctx.restore();
+    }
   }
 
   function drawFireworks() {
@@ -2976,31 +3725,69 @@
     }
   }
 
+  function syncDailyBoard() {
+    const word = engine.word || [];
+    const count = word.length;
+    topMeter.style.setProperty("--n", String(Math.max(count, 1)));
+    if (topMeter.childElementCount !== count) {
+      topMeter.replaceChildren(...word.map(() => {
+        const slot = document.createElement("span");
+        slot.className = "letter-slot";
+        return slot;
+      }));
+    }
+    [...topMeter.children].forEach((slot, index) => {
+      const found = engine.revealedSlots.has(index);
+      slot.classList.toggle("on", found);
+      const next = found ? word[index] : "";
+      if (slot.textContent !== next) slot.textContent = next;
+    });
+  }
+
   function updateHud() {
     boostBtn.classList.toggle("dim", !engine.canBoost);
     purgeBtn.classList.toggle("dim", !engine.canPurge);
     hintBtn.classList.toggle("dim", engine.mode === "classic");
-    scoreLine.textContent = String(score.total(engine.hasWon, engine.mode) | 0);
-    if (engine.mode === "classic") {
+    hintBtn.classList.toggle("lit", engine.mode !== "classic" && !hintLine.classList.contains("hidden"));
+    const isClassic = engine.mode === "classic";
+    const isTimeAttack = engine.mode === "timeAttack";
+    topMeter.classList.toggle("hidden", isClassic || isTimeAttack);
+    topBar.classList.toggle("hidden", !isClassic && !isTimeAttack);
+    scoreLine.classList.toggle("hidden", isClassic || isTimeAttack);
+    wordBar.classList.toggle("hidden", !isTimeAttack);
+    if (isClassic) {
       const goal = Math.max(engine.classicLetterQuota, 1);
-      const got = goal - engine.classicLettersRemaining;
-      topMeter.textContent = `${got} / ${goal}`;
-    } else if (engine.mode === "timeAttack") {
-      const chain = engine.chainLetters.join(" ");
-      topMeter.textContent = `${engine.timeRemainingSeconds}s · ${chain || engine.body[0]?.character || ""}`;
-    } else {
-      topMeter.textContent = engine.word
-        .map((ch, i) => (engine.revealedSlots.has(i) ? ch : "_"))
-        .join(" ");
+      const got = engine.classicLettersRemaining <= 0 ? (engine.hasWon ? goal : 0) : goal - engine.classicLettersRemaining;
+      topBarFill.style.width = `${clamp(got / goal, 0, 1) * 100}%`;
+    } else if (isTimeAttack) {
+      const duration = Math.max(engine.timeAttackDuration, 1e-6);
+      const left = Math.max(engine.timeAttackDuration - engine.timeAttackElapsed, 0);
+      topBarFill.style.width = `${clamp(left / duration, 0, 1) * 100}%`;
+      const filled = engine.wordsScored.length;
+      wordSlots.forEach((slot, index) => slot.classList.toggle("on", index < filled));
+    }
+    steerLine.classList.toggle("hidden", !engine.awaitingSteer);
+    if (!isClassic && !isTimeAttack) {
+      scoreLine.textContent = String(score.total(engine.hasWon, engine.mode) | 0);
+      syncDailyBoard();
     }
   }
 
   function loop(nowMs) {
     const now = nowMs / 1000;
     if (playing && !paused) {
-      const steer = headingFromKeys();
-      if (steer != null && !engine.hasWon && !engine.isDead) {
-        engine.desiredHeading = steer;
+      if (engine.awaitingSteer) {
+        const startHeading = headingFromStartKeys() ?? headingFromPointer();
+        if (startHeading != null && !engine.hasWon && !engine.isDead) {
+          engine.awaitingSteer = false;
+          engine.desiredHeading = startHeading;
+        } else if (pointer.held && !engine.hasWon && !engine.isDead) {
+          engine.awaitingSteer = false;
+          engine.desiredHeading = engine.heading;
+        }
+      } else {
+        const steer = headingFromKeys() ?? headingFromPointer();
+        if (steer != null && !engine.hasWon && !engine.isDead) engine.desiredHeading = steer;
       }
       engine.advance(now);
       if ((engine.isDead || engine.hasWon) && !overlayOpen) {
@@ -3016,6 +3803,7 @@
         syncMusicRate();
       }
     }
+    if (settings.chroma !== false && settings.trippy) applyChroma();
     draw();
     if (playing) updateHud();
     lastNow = now;
@@ -3030,21 +3818,84 @@
     else audio.setRate(1);
   }
 
+  function closePauseSubmenu() {
+    start.classList.add("hidden");
+    start.classList.remove("over-run");
+    showStartRoot();
+    pauseEl.classList.remove("hidden");
+  }
+
+  function openPauseSubmenu(name) {
+    if (name === "score") renderScoreTable();
+    if (name === "settings") syncSettingsUI();
+    showStartScreen(name);
+    pauseEl.classList.add("hidden");
+    start.classList.add("over-run");
+    start.classList.remove("hidden");
+  }
+
   function setPaused(next) {
     if (!playing || overlayOpen || paused === next) return;
     paused = next;
+    if (paused) endPointerSteer();
+    else closePauseSubmenu();
     pauseEl.classList.toggle("hidden", !paused);
+    pauseBtn.classList.toggle("playing", paused);
+    pauseBtn.setAttribute("aria-label", paused ? "resume" : "pause");
     if (paused) {
+      freezeHintClock();
       audio.playEffect("Pause Fx");
       audio.pauseBed();
     } else {
       audio.resumeBed();
       syncMusicRate();
+      resumeHintClock();
     }
   }
 
+  function cancelHintTimer() {
+    if (hintTimer) {
+      clearTimeout(hintTimer);
+      hintTimer = 0;
+    }
+    hintDeadline = 0;
+  }
+
+  function scheduleHintHide(seconds) {
+    cancelHintTimer();
+    hintRemaining = Math.max(seconds, 0);
+    if (paused || hintRemaining <= 0) {
+      if (hintRemaining <= 0) clearHint();
+      return;
+    }
+    hintDeadline = performance.now() + hintRemaining * 1000;
+    hintTimer = setTimeout(() => {
+      hintTimer = 0;
+      hintDeadline = 0;
+      clearHint();
+    }, hintRemaining * 1000);
+  }
+
+  function beginTimedHint() {
+    engine.timeScale = 0.2;
+    audio.setRate(HINT_MUSIC_RATE);
+    scheduleHintHide(HINT_HOLD);
+  }
+
+  function freezeHintClock() {
+    if (hintLine.classList.contains("hidden")) return;
+    if (hintDeadline) hintRemaining = Math.max(0, (hintDeadline - performance.now()) / 1000);
+    cancelHintTimer();
+  }
+
+  function resumeHintClock() {
+    if (hintLine.classList.contains("hidden")) return;
+    scheduleHintHide(hintRemaining || HINT_HOLD);
+  }
+
   function toggleHint() {
-    if (!playing || paused || engine.mode === "classic" || engine.isDead || engine.hasWon) return;
+    if (!playing || paused || engine.awaitingSteer || engine.mode === "classic" || engine.isDead || engine.hasWon) return;
+    if (!hintLine.classList.contains("hidden")) return;
     audio.playEffect("Hint");
     if (engine.mode === "timeAttack") {
       const prefix = engine.timeAttackPrefix().join("");
@@ -3055,6 +3906,7 @@
       hintLine.classList.remove("hidden");
       score.hints += 1;
       engine.hintsUsed += 1;
+      beginTimedHint();
       return;
     }
     if (hintIndex < 6 && engine.hints[hintIndex]) {
@@ -3063,17 +3915,24 @@
       hintIndex += 1;
       score.hints += 1;
       engine.hintsUsed += 1;
-      engine.timeScale = 0.2;
-      audio.setRate(HINT_MUSIC_RATE);
+      beginTimedHint();
     } else {
-      engine.revealNextLetterFromHint();
+      const letter = engine.revealNextLetterFromHint();
       score.hints += 1;
-      hintLine.classList.add("hidden");
-      engine.timeScale = 1;
+      if (letter) {
+        hintLine.textContent = letter;
+        hintLine.classList.remove("hidden");
+        scheduleHintHide(HINT_HOLD);
+      } else {
+        hintLine.classList.add("hidden");
+        engine.timeScale = 1;
+      }
     }
   }
 
   function clearHint() {
+    cancelHintTimer();
+    hintRemaining = 0;
     hintLine.classList.add("hidden");
     if (!engine.isDead && !engine.hasWon) {
       engine.timeScale = 1;
@@ -3085,7 +3944,7 @@
     const key = event.key;
     if (
       ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"].includes(key) ||
-      ["KeyW", "KeyA", "KeyS", "KeyD"].includes(event.code)
+      ["KeyQ", "KeyW", "KeyE", "KeyA", "KeyS", "KeyD", "KeyZ", "KeyC"].includes(event.code)
     ) {
       event.preventDefault();
     }
@@ -3100,17 +3959,24 @@
       audio.playLobby();
       return;
     }
-    if (key === "p" || key === "P" || key === "Escape") {
+    if (key === "q" || key === "Q" || key === " " || key === "Spacebar" || key === "Escape") {
       setPaused(!paused);
       return;
     }
     if (paused || overlayOpen) return;
-    if (key === "Shift" && engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
-    if ((key === " " || key === "Spacebar" || key === "Control") && engine.tryBrake()) {
+    if (engine.awaitingSteer) {
+      const startHeading = headingFromStartKeys();
+      if (startHeading != null) noteSteer(startHeading);
+    } else {
+      const steer = headingFromKeys();
+      if (steer != null) engine.desiredHeading = steer;
+    }
+    if ((key === "z" || key === "Z") && engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
+    if (key === "Control" && engine.tryBrake()) {
       audio.setRate(HINT_MUSIC_RATE);
     }
-    if (key === "h" || key === "H") toggleHint();
-    if (key === "q" || key === "Q") {
+    if (key === "e" || key === "E") toggleHint();
+    if (key === "c" || key === "C") {
       if (engine.tryPurge()) {
         audio.playEffect("Purge");
         score.purges += 1;
@@ -3124,20 +3990,40 @@
     keys.delete(event.code);
   });
 
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    if (!playing || paused || overlayOpen || engine.isDead || engine.hasWon) return;
+    event.preventDefault();
+    beginPointerSteer(event);
+  });
+  canvas.addEventListener("pointermove", (event) => {
+    if (!pointer.held || event.pointerId !== pointer.id) return;
+    pointerFromEvent(event);
+    const heading = headingFromPointer();
+    if (heading == null) return;
+    if (engine.awaitingSteer) noteSteer(heading);
+    else engine.desiredHeading = heading;
+  });
+  canvas.addEventListener("pointerup", endPointerSteer);
+  canvas.addEventListener("pointercancel", endPointerSteer);
+
   function clearHintOnMove(key) {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"].includes(key)) {
       if (engine.mode === "dailyWord") clearHint();
     }
   }
 
-  window.addEventListener("resize", () => {
+  function onViewportChange() {
     titleMarquee.size = { w: 0, h: 0 };
     const { w, h } = sizeCanvas();
     if (playing) {
       engine.viewport = { w, h };
       engine.updateCamera();
     }
-  });
+  }
+
+  window.addEventListener("resize", onViewportChange);
+  window.visualViewport?.addEventListener("resize", onViewportChange);
 
   const startScreens = [...start.querySelectorAll("[data-screen]")];
   const speedSlider = document.getElementById("speed-slider");
@@ -3145,9 +4031,16 @@
   const musicToggle = document.getElementById("music-toggle");
   const sfxToggle = document.getElementById("sfx-toggle");
   const invertToggle = document.getElementById("invert-toggle");
+  const chromaToggle = document.getElementById("chroma-toggle");
+  const trippyToggle = document.getElementById("trippy-toggle");
+
+  function pinMarqueeKeep(name) {
+    return name === "modes" || name === "settings";
+  }
 
   function showStartScreen(name) {
     startScreen = name;
+    titleMarquee.pinKeep = pinMarqueeKeep(name);
     startScreens.forEach((el) => {
       el.classList.toggle("hidden", el.dataset.screen !== name);
     });
@@ -3170,23 +4063,58 @@
     table.innerHTML = rows.join("");
   }
 
+  function syncSpeedFill() {
+    const min = Number(speedSlider.min);
+    const max = Number(speedSlider.max);
+    const value = Number(speedSlider.value);
+    const pct = max === min ? 0 : ((value - min) / (max - min)) * 100;
+    speedSlider.style.setProperty("--fill", `${pct}%`);
+  }
+
   function syncSettingsUI() {
     const speed = settings.speed == null ? MODE.dailyWord.cruise : settings.speed;
     speedSlider.value = String(speed);
     speedValue.textContent = `${Math.round(speed)} pt/s`;
+    syncSpeedFill();
     musicToggle.classList.toggle("on", audio.musicEnabled);
     sfxToggle.classList.toggle("on", audio.sfxEnabled);
     invertToggle.classList.toggle("on", settings.invert);
+    chromaToggle.classList.toggle("on", settings.chroma !== false);
+    trippyToggle.classList.toggle("on", !!settings.trippy);
+    start.querySelectorAll("[data-theme]").forEach((el) => {
+      const theme = THEMES[el.dataset.theme];
+      const selected = (settings.theme || "bw") === el.dataset.theme;
+      el.classList.toggle("on", selected);
+      el.setAttribute("aria-pressed", selected ? "true" : "false");
+      if (!theme) return;
+      const chips = el.querySelectorAll(".theme-chip");
+      if (chips[0]) chips[0].style.background = theme.canvas;
+      if (chips[1]) chips[1].style.background = theme.ink;
+    });
   }
 
   start.addEventListener("click", (event) => {
-    const btn = event.target.closest("[data-open], [data-mode], [data-howto], [data-rules]");
+    const btn = event.target.closest("[data-open], [data-mode], [data-howto], [data-rules], [data-theme]");
     if (!btn || !start.contains(btn)) return;
     if (btn.dataset.open) {
       audio.playClick();
+      if (playing && paused && btn.dataset.open === "root") {
+        closePauseSubmenu();
+        return;
+      }
       if (btn.dataset.open === "score") renderScoreTable();
-      if (btn.dataset.open === "settings") syncSettingsUI();
+      if (["settings", "gameplay", "graphics", "audio"].includes(btn.dataset.open)) {
+        syncSettingsUI();
+      }
       showStartScreen(btn.dataset.open);
+      return;
+    }
+    if (btn.dataset.theme) {
+      audio.playClick();
+      settings.theme = btn.dataset.theme;
+      applyAppearance();
+      persistSettings();
+      syncSettingsUI();
       return;
     }
     if (btn.dataset.mode) {
@@ -3216,6 +4144,8 @@
   speedSlider.addEventListener("input", () => {
     settings.speed = clamp(Number(speedSlider.value), SPEED_MIN, SPEED_MAX);
     speedValue.textContent = `${Math.round(settings.speed)} pt/s`;
+    syncSpeedFill();
+    applyTrippyPace();
     persistSettings();
   });
 
@@ -3243,6 +4173,26 @@
     persistSettings();
     syncSettingsUI();
   });
+
+  chromaToggle.addEventListener("click", () => {
+    audio.playClick();
+    settings.chroma = settings.chroma === false;
+    applyAppearance();
+    applyChroma();
+    persistSettings();
+    syncSettingsUI();
+  });
+
+  trippyToggle.addEventListener("click", () => {
+    audio.playClick();
+    settings.trippy = !settings.trippy;
+    applyAppearance();
+    applyChroma();
+    applyTrippyPace();
+    persistSettings();
+    syncSettingsUI();
+  });
+
   boostBtn.addEventListener("click", () => {
     if (engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
   });
@@ -3253,7 +4203,7 @@
       score.purges += 1;
     }
   });
-  pauseBtn.addEventListener("click", () => setPaused(true));
+  pauseBtn.addEventListener("click", () => setPaused(!paused));
   document.getElementById("resume-btn").addEventListener("click", () => {
     audio.playClick();
     setPaused(false);
@@ -3261,6 +4211,14 @@
   document.getElementById("pause-home-btn").addEventListener("click", () => {
     audio.playClick();
     goHome();
+  });
+  document.getElementById("pause-score-btn").addEventListener("click", () => {
+    audio.playClick();
+    openPauseSubmenu("score");
+  });
+  document.getElementById("pause-settings-btn").addEventListener("click", () => {
+    audio.playClick();
+    openPauseSubmenu("settings");
   });
   document.getElementById("retry-btn").addEventListener("click", () => {
     audio.playClick();
@@ -3286,9 +4244,44 @@
     }
     if (playing && !paused) audio.resumeBed();
     else if (!playing) audio.playLobby();
+    else audio.ensureGraph();
   });
 
+  function applyTrippyPace() {
+    if (!playing) return;
+    const mode = MODE[engine.mode] ? engine.mode : "dailyWord";
+    const base = settings.speed == null ? MODE[mode].cruise : settings.speed;
+    const pace = settings.trippy ? base * 0.75 : base;
+    engine.cruiseSpeed = pace;
+    engine.speed = Math.min(engine.speed, pace);
+  }
+
+  function applyChroma() {
+    const red = document.getElementById("chroma-red");
+    const cyan = document.getElementById("chroma-cyan");
+    if (!red || !cyan) return;
+    if (settings.chroma === false) {
+      red.setAttribute("dx", "0");
+      red.setAttribute("dy", "0");
+      cyan.setAttribute("dx", "0");
+      cyan.setAttribute("dy", "0");
+      return;
+    }
+    let spread = CHROMA_SPREAD;
+    let dy = 0;
+    if (settings.trippy) {
+      const t = performance.now() / 1000;
+      spread = 3.4 + Math.sin(t * 2.3) * 0.9;
+      dy = Math.sin(t * 1.6) * 0.45;
+    }
+    red.setAttribute("dx", String(spread));
+    red.setAttribute("dy", String(dy));
+    cyan.setAttribute("dx", String(-spread));
+    cyan.setAttribute("dy", String(-dy));
+  }
+
   function boot() {
+    applyChroma();
     loadSettings();
     syncSettingsUI();
     showStartRoot();

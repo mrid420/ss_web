@@ -2,26 +2,59 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Snakespeare</title>
   <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
-  <link rel="stylesheet" href="game.css?v=7" />
+  <link rel="stylesheet" href="game.css?v=67" />
 </head>
 <body>
+  <svg id="fx" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="chroma" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+        <feColorMatrix in="SourceGraphic" type="luminanceToAlpha" result="shape" />
+        <feOffset id="chroma-red" in="shape" dx="4" dy="0" result="shiftR" />
+        <feComposite in="shiftR" in2="shape" operator="out" result="edgeR" />
+        <feFlood flood-color="#ff2a3a" flood-opacity="0.9" result="paintR" />
+        <feComposite in="paintR" in2="edgeR" operator="in" result="red" />
+        <feOffset id="chroma-cyan" in="shape" dx="-4" dy="0" result="shiftC" />
+        <feComposite in="shiftC" in2="shape" operator="out" result="edgeC" />
+        <feFlood flood-color="#22d7ff" flood-opacity="0.9" result="paintC" />
+        <feComposite in="paintC" in2="edgeC" operator="in" result="cyan" />
+        <feBlend in="red" in2="SourceGraphic" mode="normal" result="withRed" />
+        <feBlend in="cyan" in2="withRed" mode="normal" />
+      </filter>
+    </defs>
+  </svg>
   <div id="app">
     <canvas id="playfield"></canvas>
 
     <div id="hud" class="hidden">
-      <div class="hud-top">
-        <button type="button" id="boost-btn" class="hud-btn" title="Shift">boost</button>
-        <div id="top-meter"></div>
-        <button type="button" id="hint-btn" class="hud-btn" title="H">hint</button>
+      <div class="hud-top-stack">
+        <div class="hud-top">
+          <button type="button" id="pause-btn" class="hud-btn" title="Q" aria-label="pause"><span class="hud-icon hud-icon-pause"></span></button>
+          <div class="hud-center">
+            <div id="top-meter"></div>
+            <div id="top-bar" class="hud-bar hidden" aria-hidden="true">
+              <div class="hud-bar-track"></div>
+              <div id="top-bar-fill" class="hud-bar-fill"></div>
+            </div>
+          </div>
+          <button type="button" id="hint-btn" class="hud-btn" title="E" aria-label="hint"><span class="hud-icon hud-icon-hint"></span></button>
+        </div>
+        <div id="hint-line" class="hidden"></div>
+        <p id="steer-line" class="hidden">Hold left click to steer or use WASD keys</p>
       </div>
-      <div id="hint-line" class="hidden"></div>
       <div class="hud-bottom">
-        <button type="button" id="pause-btn" class="hud-btn" title="P">pause</button>
-        <div id="score-line">0</div>
-        <button type="button" id="purge-btn" class="hud-btn" title="Q">purge</button>
+        <button type="button" id="boost-btn" class="hud-btn" title="Z" aria-label="boost"><span class="hud-icon hud-icon-boost"></span></button>
+        <div class="hud-center">
+          <div id="score-line">0</div>
+          <div id="word-bar" class="hud-word-bar hidden" aria-hidden="true">
+            <div class="hud-word-slot"><div class="hud-bar-track"></div><div class="hud-bar-fill"></div></div>
+            <div class="hud-word-slot"><div class="hud-bar-track"></div><div class="hud-bar-fill"></div></div>
+            <div class="hud-word-slot"><div class="hud-bar-track"></div><div class="hud-bar-fill"></div></div>
+          </div>
+        </div>
+        <button type="button" id="purge-btn" class="hud-btn" title="C" aria-label="purge"><span class="hud-icon hud-icon-purge"></span></button>
       </div>
     </div>
 
@@ -71,13 +104,94 @@
             <p id="rules-copy" class="rules-copy"></p>
             <button type="button" class="text-btn back" data-open="rules">back</button>
           </div>
-          <div id="start-settings" class="hidden" data-screen="settings">
+          <div id="start-settings" class="hidden menu-slab" data-screen="settings">
+            <button type="button" class="text-btn" data-open="gameplay">gameplay</button>
+            <button type="button" class="text-btn" data-open="graphics">graphics</button>
+            <button type="button" class="text-btn" data-open="audio">audio</button>
+            <button type="button" class="text-btn" data-open="privacy">privacy</button>
+            <button type="button" class="text-btn back" data-open="root">back</button>
+          </div>
+          <div id="start-gameplay" class="hidden menu-slab" data-screen="gameplay">
             <p class="menu-title">speed</p>
             <div class="speed-row">
               <input type="range" id="speed-slider" min="100" max="220" step="1" />
               <span id="speed-value"></span>
             </div>
-            <button type="button" class="text-btn" data-open="themes">color themes</button>
+            <button type="button" class="text-btn back" data-open="settings">back</button>
+          </div>
+          <div id="start-graphics" class="hidden menu-slab" data-screen="graphics">
+            <p class="menu-title">color themes</p>
+            <div class="theme-row">
+              <button type="button" class="theme-option" data-theme="bw" aria-pressed="true" aria-label="black and white">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#010101"></span>
+                  <span class="theme-chip" style="background:#ffffff"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="gold" aria-label="black and yellow">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#000000"></span>
+                  <span class="theme-chip" style="background:#FFF100"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="blue" aria-label="blue and white">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#0400FF"></span>
+                  <span class="theme-chip" style="background:#FFFFFF"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="bluegold" aria-label="blue and yellow">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#0400FF"></span>
+                  <span class="theme-chip" style="background:#FFF100"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="red" aria-label="black and red">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#000000"></span>
+                  <span class="theme-chip" style="background:#FF0100"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="pink" aria-label="pink and yellow">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#F238A6"></span>
+                  <span class="theme-chip" style="background:#FFF100"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="ember" aria-label="orange and gray">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#EC5A2E"></span>
+                  <span class="theme-chip" style="background:#EFEFEF"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="neon" aria-label="black and green">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#000000"></span>
+                  <span class="theme-chip" style="background:#2CFF05"></span>
+                </span>
+              </button>
+              <button type="button" class="theme-option" data-theme="fire" aria-label="red and yellow">
+                <span class="theme-swatch" aria-hidden="true">
+                  <span class="theme-chip" style="background:#FA0107"></span>
+                  <span class="theme-chip" style="background:#FFF100"></span>
+                </span>
+              </button>
+            </div>
+            <div class="toggle-row">
+              <span>invert</span>
+              <button type="button" id="invert-toggle" class="check-btn" aria-label="invert"></button>
+            </div>
+            <div class="toggle-row">
+              <span>retro</span>
+              <button type="button" id="chroma-toggle" class="check-btn" aria-label="retro"></button>
+            </div>
+            <div class="toggle-row">
+              <span>trippy</span>
+              <button type="button" id="trippy-toggle" class="check-btn" aria-label="trippy"></button>
+            </div>
+            <button type="button" class="text-btn back" data-open="settings">back</button>
+          </div>
+          <div id="start-audio" class="hidden menu-slab" data-screen="audio">
             <div class="toggle-row">
               <span>music</span>
               <button type="button" id="music-toggle" class="check-btn" aria-label="music"></button>
@@ -86,25 +200,31 @@
               <span>sfx</span>
               <button type="button" id="sfx-toggle" class="check-btn" aria-label="sfx"></button>
             </div>
+            <button type="button" class="text-btn back" data-open="settings">back</button>
+          </div>
+          <div id="start-privacy" class="hidden" data-screen="privacy">
             <a class="text-btn" href="https://www.snakespeare.xyz/privacy" target="_blank" rel="noopener">privacy</a>
             <a class="text-btn" href="https://www.snakespeare.xyz/terms" target="_blank" rel="noopener">terms</a>
-            <button type="button" class="text-btn back" data-open="root">back</button>
-          </div>
-          <div id="start-themes" class="hidden" data-screen="themes">
-            <div class="toggle-row">
-              <span>invert colors</span>
-              <button type="button" id="invert-toggle" class="check-btn" aria-label="invert colors"></button>
-            </div>
             <button type="button" class="text-btn back" data-open="settings">back</button>
           </div>
         </div>
       </div>
     </div>
 
-    <div id="pause" class="panel hidden">
-      <h2>Paused</h2>
-      <button type="button" id="resume-btn">Resume</button>
-      <button type="button" id="pause-home-btn" class="ghost">Home</button>
+    <div id="pause" class="panel menu-dock hidden">
+      <div class="menu-column menu-slab">
+        <button type="button" class="text-btn" id="resume-btn">play</button>
+        <button type="button" class="text-btn" id="pause-home-btn">home</button>
+        <button type="button" class="text-btn" id="pause-score-btn">score</button>
+        <button type="button" class="text-btn" id="pause-settings-btn">settings</button>
+      </div>
+    </div>
+
+    <div id="vhs" aria-hidden="true">
+      <span class="crt-phosphor"></span>
+      <span class="vhs-tear"></span>
+      <span class="vhs-tear vhs-tear-b"></span>
+      <span class="vhs-roll"></span>
     </div>
 
     <div id="over" class="panel hidden">
@@ -116,6 +236,6 @@
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=42"></script>
+  <script src="game.js?v=126"></script>
 </body>
 </html>
