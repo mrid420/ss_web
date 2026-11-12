@@ -6,6 +6,22 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: "EB Garamond";
+  src: url("font/EBGaramond-Medium.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: OPTIEngraversOldEnglish;
+  src: url("font/OPTIEngraversOldEnglish.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   --canvas: #010101;
   --ink: #ffffff;
@@ -74,6 +90,8 @@ html.chroma #pause .text-btn,
 html.chroma #over,
 html.chroma #score-line,
 html.chroma #top-bar,
+html.chroma #top-meter.spoiler,
+html.chroma #daily-spoiler-btn,
 html.chroma #word-bar {
   filter: url(#chroma);
   text-shadow: none;
@@ -491,6 +509,33 @@ html.retro .letter-slot.on {
   border-color: var(--ink);
 }
 
+#top-meter.spoiler {
+  font-weight: 500;
+  font-size: 19px;
+  letter-spacing: 0.42em;
+  text-transform: lowercase;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+#top-meter.spoiler.revealed {
+  letter-spacing: 0.05em;
+  cursor: default;
+  pointer-events: none;
+}
+
+#daily-spoiler-btn {
+  pointer-events: auto;
+  margin: 8px 0 0;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px/1.2 var(--font);
+  cursor: pointer;
+  text-shadow: 0 0 10px var(--canvas), 0 0 22px var(--canvas), 0 1px 0 var(--canvas);
+}
+
 .hud-bar,
 .hud-word-bar {
   position: relative;
@@ -573,7 +618,153 @@ html.retro .letter-slot.on {
 }
 
 #over {
-  background: linear-gradient(to top, rgba(1, 1, 1, 0.92) 0%, rgba(1, 1, 1, 0.35) 48%, transparent 100%);
+  align-items: stretch;
+  justify-content: stretch;
+  padding: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--canvas) 62%, transparent);
+}
+
+#over > * {
+  pointer-events: auto;
+}
+
+#over .over-copy {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(36em, calc(100% - 48px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+  pointer-events: none;
+  text-shadow: 0 0 10px var(--canvas), 0 0 22px var(--canvas), 0 1px 0 var(--canvas);
+}
+
+.over-banner-slot {
+  position: relative;
+  margin: 0;
+  text-align: center;
+}
+
+.over-banner-sizer {
+  visibility: hidden;
+  display: block;
+  font-family: OPTIEngraversOldEnglish, serif;
+  font-weight: 400;
+  font-size: clamp(52px, 14vw, 88px);
+  line-height: 0.95;
+  letter-spacing: 0.015em;
+  font-kerning: none;
+}
+
+#over-banner {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font-family: OPTIEngraversOldEnglish, serif;
+  font-weight: 400;
+  font-size: clamp(52px, 14vw, 88px);
+  line-height: 0.95;
+  letter-spacing: 0.0003em;
+  font-kerning: none;
+}
+
+#over:not(.win) .over-banner-sizer::first-letter,
+#over:not(.win) #over-banner::first-letter {
+  margin-right: 0.02em;
+}
+
+#over-score {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: clamp(64px, 22vw, 120px);
+  line-height: 0.9;
+  letter-spacing: -0.05em;
+  text-align: center;
+}
+
+.epitaph-slot {
+  position: relative;
+  width: fit-content;
+  max-width: min(28em, 100%);
+  margin: 0 auto;
+}
+
+#epitaph-sizer,
+#epitaph {
+  margin: 0;
+  font-family: "EB Garamond", Palatino, "Palatino Linotype", serif;
+  font-size: clamp(22px, 4.4vw, 28px);
+  font-weight: 500;
+  line-height: 1.25;
+  text-align: left;
+  white-space: pre;
+}
+
+.epitaph-drop {
+  float: left;
+  position: relative;
+  height: 2.5em;
+  margin: 0 0.12em 0 0;
+}
+
+.epitaph-drop canvas {
+  display: block;
+}
+
+.epitaph-initial {
+  font-family: OPTIEngraversOldEnglish, "EB Garamond", serif;
+}
+
+.epitaph-initial.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  border: 0;
+}
+
+#epitaph-sizer {
+  visibility: hidden;
+}
+
+#epitaph {
+  position: absolute;
+  inset: 0;
+}
+
+.over-menu {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 13.5px;
+  margin-top: 28px;
+  pointer-events: auto;
+  text-shadow: 0 0 10px var(--canvas), 0 0 22px var(--canvas), 0 1px 0 var(--canvas);
+}
+
+#win-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  background: var(--ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.88s ease-out;
+}
+
+#win-flash.hit {
+  opacity: 1;
+  transition: none;
 }
 
 .start-panel {
@@ -738,7 +929,8 @@ html.retro .menu-slab > * {
 }
 
 .start-menu .text-btn,
-.menu-column .text-btn {
+.menu-column .text-btn,
+.over-menu .text-btn {
   display: block;
   min-width: 0;
   margin: 0;
@@ -750,6 +942,18 @@ html.retro .menu-slab > * {
   text-align: left;
   text-decoration: none;
   cursor: pointer;
+}
+
+.over-menu .text-btn {
+  text-align: center;
+}
+
+@media (hover: hover) {
+  .start-menu .text-btn:hover,
+  .menu-column .text-btn:hover,
+  .over-menu .text-btn:hover {
+    font-weight: 650;
+  }
 }
 
 .start-menu .text-btn.back {
@@ -990,11 +1194,6 @@ h2 {
   font-weight: 500;
 }
 
-#over-score {
-  color: var(--muted);
-  text-align: center;
-}
-
 .panel button {
   min-width: 160px;
   padding: 12px 18px;
@@ -1009,14 +1208,4 @@ h2 {
   border-color: transparent;
   color: var(--muted);
   margin-top: 8px;
-}
-
-
-#epitaph {
-  max-width: 28em;
-  margin: 0 0 16px;
-  font-size: clamp(22px, 4vw, 34px);
-  line-height: 1.25;
-  text-align: center;
-  white-space: pre-line;
 }

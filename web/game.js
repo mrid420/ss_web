@@ -26,6 +26,8 @@
   const HINT_MUSIC_RATE = 0.5;
   const BOOST_MUSIC_RATE = 2;
   const HINT_HOLD = 4;
+  const EPITAPH_TYPE_MS = 42;
+  const WIN_FLASH_HIT_MS = 120;
   // How many pixels the red and cyan copies sit out from the letter. 0 hides them.
   const CHROMA_SPREAD = 2.5;
 
@@ -157,9 +159,14 @@
       this.cursor = 0;
       this.order = shuffle(this.puzzles);
     }
-    daily() {
-      const day = Math.floor(Date.now() / 86400000);
-      return this.puzzles[day % this.puzzles.length];
+    daily(dayIndex, epochMs) {
+      const count = this.puzzles.length || 1;
+      const origin = Math.floor(Number(epochMs) / 86400000);
+      const index = (((origin + (Number(dayIndex) || 0)) % count) + count) % count;
+      return this.puzzles[index];
+    }
+    puzzleByWord(word) {
+      return this.puzzles.find((p) => p.word === word) || null;
     }
     next(avoid) {
       if (!this.order.length) this.order = shuffle(this.puzzles);
@@ -902,7 +909,7 @@
       this.worldSize = this.expandedWorldSize;
       this.dailyFloaterCount = 1040;
       this.timeAttackFloaterCount = 640;
-      this.classicLetterGoal = 320;
+      this.classicLetterGoal = 350;
       this.floaterMinSize = 30;
       this.floaterMaxSize = 60;
       this.floaterGapDaily = 10;
@@ -2932,15 +2939,17 @@
   const ScoreBoard = {
     load() {
       try {
-        return JSON.parse(localStorage.getItem(SCORES_KEY) || "[]");
+        const entries = JSON.parse(localStorage.getItem(SCORES_KEY) || "[]");
+        return Array.isArray(entries) ? entries : [];
       } catch (_) {
         return [];
       }
     },
     career() {
-      return Number(localStorage.getItem(CAREER_KEY) || 0);
+      const n = Number(localStorage.getItem(CAREER_KEY) || 0);
+      return Number.isFinite(n) ? n : 0;
     },
-    saveRun(word, points, didWin) {
+    remember(word, points, didWin) {
       const entries = this.load();
       entries.unshift({
         word: word || "",
@@ -2949,9 +2958,16 @@
         at: Date.now(),
       });
       localStorage.setItem(SCORES_KEY, JSON.stringify(entries.slice(0, 200)));
-      if (points > 0) {
-        localStorage.setItem(CAREER_KEY, String(this.career() + points));
-      }
+    },
+    addCareer(points) {
+      if (!(points > 0)) return this.career();
+      const next = this.career() + points;
+      localStorage.setItem(CAREER_KEY, String(next));
+      return next;
+    },
+    saveRun(word, points, didWin) {
+      this.remember(word, points, didWin);
+      if (points > 0) this.addCareer(points);
     },
   };
 
@@ -2959,6 +2975,104 @@
   const words = window.SNAKESPEARE_WORDS || ["cat", "dog", "the", "and", "play", "word", "snake"];
   const lexicon = new Lexicon(words);
   const bank = new WordBank(puzzles);
+  const EPOCH_KEY = "snakespeare.personalEpoch";
+  const DAILY_KEY = "snakespeare.dailyProgress";
+  const DAY_MS = 24 * 60 * 60 * 1000;
+
+  const DailyClock = {
+    epoch() {
+      try {
+        const raw = localStorage.getItem(EPOCH_KEY);
+        const parsed = Number(raw);
+        if (raw != null && raw !== "" && Number.isFinite(parsed) && parsed > 0) return parsed;
+        const now = Date.now();
+        localStorage.setItem(EPOCH_KEY, String(now));
+        return now;
+      } catch (_) {
+        if (!this.fallback) this.fallback = Date.now();
+        return this.fallback;
+      }
+    },
+    dayIndex(now) {
+      const at = now == null ? Date.now() : now;
+      return Math.floor((at - this.epoch()) / DAY_MS);
+    },
+  };
+
+  const DailyProgress = {
+    state: null,
+    load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(DAILY_KEY) || "null");
+        if (!raw || typeof raw !== "object") return null;
+        const dayIndex = Number(raw.dayIndex);
+        const word = typeof raw.word === "string" ? raw.word : "";
+        if (!Number.isFinite(dayIndex) || !word) return null;
+        const best = Number(raw.best);
+        return {
+          dayIndex,
+          word,
+          best: Number.isFinite(best) && best > 0 ? best : 0,
+          locked: raw.locked === true,
+        };
+      } catch (_) {
+        return null;
+      }
+    },
+    write(state) {
+      this.state = {
+        dayIndex: state.dayIndex,
+        word: state.word,
+        best: state.best,
+        locked: state.locked === true,
+      };
+      try {
+        localStorage.setItem(DAILY_KEY, JSON.stringify(this.state));
+      } catch (_) {
+        /* private mode and quota failures still keep the in-memory day */
+      }
+    },
+    ensure() {
+      const dayIndex = DailyClock.dayIndex();
+      const stored = this.load();
+      if (stored && stored.dayIndex === dayIndex) {
+        this.state = stored;
+        return stored;
+      }
+      const puzzle = bank.daily(dayIndex, DailyClock.epoch());
+      const fresh = {
+        dayIndex,
+        word: puzzle.word,
+        best: 0,
+        locked: false,
+      };
+      this.write(fresh);
+      return fresh;
+    },
+    applyAttempt(runScore, won, dayIndex) {
+      const state = this.load();
+      if (!state || state.dayIndex !== dayIndex) return 0;
+      this.state = state;
+      if (state.locked) return 0;
+      const scoreValue = Math.max(0, Number(runScore) || 0);
+      const previous = state.best;
+      const next = Math.max(previous, scoreValue);
+      if (next === previous && !won) return 0;
+      state.best = next;
+      state.locked = !!won;
+      this.write(state);
+      const delta = next - previous;
+      if (delta > 0) ScoreBoard.addCareer(delta);
+      return delta;
+    },
+    displayedScore(runScore) {
+      const state = this.state || this.load();
+      const best = state ? state.best : 0;
+      if (state && state.locked) return best;
+      const run = Math.max(0, Number(runScore) || 0);
+      return Math.max(best, run);
+    },
+  };
   const HOWTO = {
     dailyWord:
       "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nEat the letters to spell one word, once a day.",
@@ -2991,6 +3105,13 @@
   const start = document.getElementById("start");
   const pauseEl = document.getElementById("pause");
   const overEl = document.getElementById("over");
+  const overBanner = document.getElementById("over-banner");
+  const overBannerSizer = document.querySelector(".over-banner-sizer");
+  const overScore = document.getElementById("over-score");
+  const epitaphEl = document.getElementById("epitaph");
+  const epitaphSizer = document.getElementById("epitaph-sizer");
+  const epitaphSlot = epitaphEl.closest(".epitaph-slot");
+  const winFlash = document.getElementById("win-flash");
   const topMeter = document.getElementById("top-meter");
   const topBar = document.getElementById("top-bar");
   const topBarFill = document.getElementById("top-bar-fill");
@@ -2998,6 +3119,7 @@
   const wordBar = document.getElementById("word-bar");
   const wordSlots = [...wordBar.querySelectorAll(".hud-word-slot")];
   const hintLine = document.getElementById("hint-line");
+  const dailySpoilerBtn = document.getElementById("daily-spoiler-btn");
   const steerLine = document.getElementById("steer-line");
   const boostBtn = document.getElementById("boost-btn");
   const hintBtn = document.getElementById("hint-btn");
@@ -3009,10 +3131,14 @@
   let overlayOpen = false;
   let currentMode = "dailyWord";
   let currentPuzzle = null;
+  let dailyRun = null;
   let hintIndex = 0;
   let hintTimer = 0;
   let hintRemaining = 0;
   let hintDeadline = 0;
+  let epitaphTimer = 0;
+  let winFlashTimer = 0;
+  let dailySpoilerRevealed = false;
   const keys = new Set();
   const POINTER_DEADZONE = 18;
   const pointer = {
@@ -3184,9 +3310,26 @@
     return { w, h };
   }
 
+  // Daily career grows only by the increase in today's best. A checkpoint before
+  // the run is won does not lock the day; a win locks it so later attempts bank 0.
+  function persistDailyScore() {
+    if (!playing || engine.mode !== "dailyWord" || !dailyRun) return 0;
+    const won = !!engine.hasWon;
+    const runScore = score.total(won, "dailyWord");
+    return DailyProgress.applyAttempt(runScore, won, dailyRun.dayIndex);
+  }
+
   function startRun(mode) {
+    persistDailyScore();
     currentMode = mode;
-    currentPuzzle = mode === "dailyWord" ? bank.daily() : bank.next();
+    if (mode === "dailyWord") {
+      const progress = DailyProgress.ensure();
+      dailyRun = { dayIndex: progress.dayIndex };
+      currentPuzzle = bank.puzzleByWord(progress.word) || { word: progress.word, hints: [] };
+    } else {
+      dailyRun = null;
+      currentPuzzle = bank.next();
+    }
     const { w, h } = sizeCanvas();
     engine.configure(w, h, mode, currentPuzzle);
     if (settings.speed != null) {
@@ -3202,14 +3345,19 @@
     engine.onLetterEaten = () => audio.playEat(engine.mode === "classic");
     engine.onFireworkBurst = () => audio.playEffect("win_fireworks");
     hintIndex = 0;
+    dailySpoilerRevealed = false;
     cancelHintTimer();
     hintLine.classList.add("hidden");
+    hideDailySpoiler();
     engine.timeScale = 1;
     playing = true;
     paused = false;
     overlayOpen = false;
     pauseBtn.classList.remove("playing");
     pauseBtn.setAttribute("aria-label", "pause");
+    cancelEpitaphType();
+    cancelWinFlash();
+    overEl.classList.remove("win");
     showStartRoot();
     start.classList.add("hidden");
     start.classList.remove("over-run");
@@ -3224,16 +3372,23 @@
     audio.resetEatCycle();
     audio.playEffect("gamestart", "m4a");
     audio.playBed();
+    updateHud();
   }
 
   function goHome() {
+    persistDailyScore();
+    dailyRun = null;
     playing = false;
     paused = false;
     overlayOpen = false;
     pauseBtn.classList.remove("playing");
     pauseBtn.setAttribute("aria-label", "pause");
+    cancelEpitaphType();
+    cancelWinFlash();
+    overEl.classList.remove("win");
     cancelHintTimer();
     hintLine.classList.add("hidden");
+    hideDailySpoiler();
     endPointerSteer();
     hud.classList.add("hidden");
     pauseEl.classList.add("hidden");
@@ -3252,10 +3407,256 @@
     overlayOpen = true;
     endPointerSteer();
     const total = score.total(engine.hasWon, engine.mode);
-    ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
-    document.getElementById("epitaph").textContent = engine.epitaph || "";
-    document.getElementById("over-score").textContent = `Score ${total}`;
+    if (engine.mode === "dailyWord") {
+      persistDailyScore();
+      ScoreBoard.remember(engine.word && engine.word.join(""), total, engine.hasWon);
+    } else {
+      ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
+    }
+    fillOverScreen(engine.hasWon, total, engine.epitaph || "", true);
     overEl.classList.remove("hidden");
+    if (engine.hasWon) {
+      hud.classList.add("hidden");
+      playWinFlash();
+    }
+    if (showsDailyLossSpoiler()) {
+      clearHint();
+      dailySpoilerRevealed = false;
+      syncDailySpoiler();
+    }
+  }
+
+  function fillOverScreen(didWin, total, epitaph, type) {
+    overEl.classList.toggle("win", !!didWin);
+    const banner = didWin ? "Victory!" : "Vanquished!";
+    overBanner.textContent = banner;
+    overBannerSizer.textContent = banner;
+    overScore.textContent = String(total);
+    const lines = wrapEpitaph(breakEpitaph(epitaph || ""));
+    if (type) typeEpitaph(lines);
+    else {
+      cancelEpitaphType();
+      paintEpitaph(epitaphSizer, lines);
+      paintEpitaph(epitaphEl, lines);
+    }
+  }
+
+  function epitaphWordCount(value) {
+    return value.trim().split(/\s+/).filter(Boolean).length;
+  }
+
+  function breakEpitaph(text) {
+    const lines = [];
+    let current = "";
+    for (let i = 0; i < text.length; i++) {
+      const character = text[i];
+      if (character === "\n") {
+        const trimmed = current.trim();
+        if (trimmed) lines.push(trimmed);
+        current = "";
+        continue;
+      }
+      current += character;
+      let shouldBreak = false;
+      if (".!?,".includes(character)) shouldBreak = epitaphWordCount(current.slice(0, -1)) >= 3;
+      if (shouldBreak) {
+        const restWords = epitaphWordCount(text.slice(i + 1));
+        if (restWords > 0 && restWords < 3) shouldBreak = false;
+      }
+      if (!shouldBreak) continue;
+      const trimmed = current.trim();
+      if (trimmed) lines.push(trimmed);
+      current = "";
+    }
+    const leftover = current.trim();
+    if (leftover) lines.push(leftover);
+    return lines.join("\n");
+  }
+
+  function wrapEpitaph(text) {
+    const style = getComputedStyle(epitaphEl);
+    const ctx = wrapEpitaph.ctx || (wrapEpitaph.ctx = document.createElement("canvas").getContext("2d"));
+    const bodyFont = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    ctx.font = bodyFont;
+    const maxWidth = parseFloat(getComputedStyle(epitaphSlot).maxWidth);
+    if (!maxWidth) return text;
+    const measureBody = (value) => ctx.measureText(value).width;
+    const measureFirst = (value) => {
+      const letters = [...value];
+      const index = letters.findIndex((ch) => /\p{L}/u.test(ch));
+      if (index < 0) return measureBody(value);
+      return measureBody(letters.slice(0, index).join("") + letters.slice(index + 1).join(""));
+    };
+    return text
+      .split("\n")
+      .map((line, index) => wrapEpitaphLine(line, maxWidth, index === 0 ? measureFirst : measureBody))
+      .join("\n");
+  }
+
+  function wrapEpitaphLine(line, maxWidth, measure) {
+    const words = line.trim().split(/\s+/).filter(Boolean);
+    if (words.length < 6) return words.join(" ");
+    const lines = [];
+    let current = [];
+    for (let i = 0; i < words.length; i++) {
+      const word = words[i];
+      const trial = current.concat(word).join(" ");
+      const remainingAfter = words.length - (i + 1);
+      const fits = !current.length || measure(trial) <= maxWidth;
+      const canBreak = current.length >= 3 && remainingAfter >= 3;
+      if (fits || !canBreak) {
+        current.push(word);
+        continue;
+      }
+      lines.push(current.join(" "));
+      current = [word];
+    }
+    if (current.length) lines.push(current.join(" "));
+    return lines.join("\n");
+  }
+
+  function playWinFlash() {
+    cancelWinFlash();
+    winFlash.classList.add("hit");
+    winFlashTimer = setTimeout(() => {
+      winFlashTimer = 0;
+      winFlash.classList.remove("hit");
+    }, WIN_FLASH_HIT_MS);
+  }
+
+  function cancelWinFlash() {
+    if (winFlashTimer) {
+      clearTimeout(winFlashTimer);
+      winFlashTimer = 0;
+    }
+    winFlash.classList.remove("hit");
+  }
+
+  function cancelEpitaphType() {
+    if (epitaphTimer) {
+      clearInterval(epitaphTimer);
+      epitaphTimer = 0;
+    }
+  }
+
+  function paintEpitaph(el, text) {
+    const chars = [...text];
+    const index = chars.findIndex((ch) => /\p{L}/u.test(ch));
+    el.replaceChildren();
+    if (index < 0) {
+      el.textContent = text;
+      return;
+    }
+    if (index > 0) el.append(chars.slice(0, index).join(""));
+    const drop = document.createElement("span");
+    drop.className = "epitaph-drop";
+    const initial = document.createElement("span");
+    initial.className = "epitaph-initial";
+    initial.textContent = chars[index];
+    drop.append(initial);
+    el.append(drop);
+    const rest = chars.slice(index + 1).join("");
+    if (rest) {
+      const body = document.createElement("span");
+      body.className = "epitaph-body";
+      body.textContent = rest;
+      el.append(body);
+    }
+    fitEpitaphDrop(el);
+  }
+
+  function measureDropInk(ch, fontFamily, fontSize) {
+    const canvas = measureDropInk.canvas || (measureDropInk.canvas = document.createElement("canvas"));
+    const ctx = measureDropInk.ctx || (measureDropInk.ctx = canvas.getContext("2d", { willReadFrequently: true }));
+    const pad = Math.ceil(fontSize * 0.5);
+    const width = Math.ceil(fontSize * 2) + pad * 2;
+    const height = Math.ceil(fontSize * 2) + pad * 2;
+    canvas.width = width;
+    canvas.height = height;
+    ctx.clearRect(0, 0, width, height);
+    ctx.font = `400 ${fontSize}px ${fontFamily}`;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#000";
+    const originX = pad;
+    const originY = pad + fontSize;
+    ctx.fillText(ch, originX, originY);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let minX = width;
+    let minY = height;
+    let maxX = 0;
+    let maxY = 0;
+    let found = false;
+    for (let y = 0; y < height; y++) {
+      const row = y * width * 4;
+      for (let x = 0; x < width; x++) {
+        if (pixels[row + x * 4 + 3] < 20) continue;
+        found = true;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    if (!found) return null;
+    return {
+      top: minY - originY,
+      height: maxY - minY + 1,
+      width: maxX - minX + 1,
+      left: minX - originX,
+    };
+  }
+
+  function fitEpitaphDrop(el) {
+    const drop = el.querySelector(".epitaph-drop");
+    const initial = drop?.querySelector(".epitaph-initial");
+    if (!initial) return;
+    drop.querySelector("canvas")?.remove();
+    const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+    const body = el.querySelector(".epitaph-body");
+    const lineRects = body ? [...body.getClientRects()].filter((rect) => rect.width > 0) : [];
+    const targetH =
+      lineRects.length >= 2 ? lineRects[1].bottom - lineRects[0].top : lineHeight * 2;
+    const family = getComputedStyle(initial).fontFamily;
+    const color = getComputedStyle(el).color;
+    const probe = 400;
+    const ink = measureDropInk(initial.textContent, family, probe);
+    if (!ink || ink.height < 1) return;
+    const scale = targetH / ink.height;
+    const width = Math.max(1, Math.ceil(ink.width * scale));
+    const height = Math.max(1, Math.round(targetH));
+    const dpr = window.devicePixelRatio || 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(width * dpr);
+    canvas.height = Math.ceil(height * dpr);
+    canvas.style.width = `${width}px`;
+    canvas.style.height = `${height}px`;
+    canvas.setAttribute("aria-hidden", "true");
+    const ctx = canvas.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.font = `400 ${probe * scale}px ${family}`;
+    ctx.fillStyle = color;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillText(initial.textContent, -ink.left * scale, -ink.top * scale);
+    initial.classList.add("sr-only");
+    drop.style.height = `${height}px`;
+    drop.style.width = `${width}px`;
+    drop.append(canvas);
+  }
+
+  function typeEpitaph(text) {
+    cancelEpitaphType();
+    const chars = [...text];
+    paintEpitaph(epitaphSizer, text);
+    epitaphEl.replaceChildren();
+    if (!chars.length) return;
+    let i = 0;
+    const tick = () => {
+      i += 1;
+      paintEpitaph(epitaphEl, chars.slice(0, i).join(""));
+      if (i >= chars.length) cancelEpitaphType();
+    };
+    tick();
+    if (chars.length > 1) epitaphTimer = setInterval(tick, EPITAPH_TYPE_MS);
   }
 
   function drawStartGrid(w, h) {
@@ -3725,6 +4126,42 @@
     }
   }
 
+  function showsDailyLossSpoiler() {
+    return engine.mode === "dailyWord" && engine.isDead && !engine.hasWon;
+  }
+
+  function hideDailySpoiler() {
+    dailySpoilerRevealed = false;
+    dailySpoilerBtn.classList.add("hidden");
+    topMeter.classList.remove("spoiler", "revealed");
+    topMeter.removeAttribute("role");
+    topMeter.removeAttribute("aria-label");
+    topMeter.tabIndex = -1;
+  }
+
+  function syncDailySpoiler() {
+    const word = (engine.word || []).join("");
+    const next = dailySpoilerRevealed ? word : "*".repeat(word.length);
+    topMeter.classList.remove("hidden");
+    topMeter.classList.add("spoiler");
+    topMeter.classList.toggle("revealed", dailySpoilerRevealed);
+    if (topMeter.childElementCount) topMeter.replaceChildren();
+    if (topMeter.textContent !== next) topMeter.textContent = next;
+    if (dailySpoilerRevealed) topMeter.removeAttribute("role");
+    else topMeter.setAttribute("role", "button");
+    topMeter.setAttribute("aria-label", dailySpoilerRevealed ? word : "Hidden word");
+    topMeter.tabIndex = dailySpoilerRevealed ? -1 : 0;
+    dailySpoilerBtn.classList.toggle("hidden", dailySpoilerRevealed);
+  }
+
+  function revealDailySpoiler(event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (dailySpoilerRevealed || !showsDailyLossSpoiler()) return;
+    dailySpoilerRevealed = true;
+    syncDailySpoiler();
+  }
+
   function syncDailyBoard() {
     const word = engine.word || [];
     const count = word.length;
@@ -3767,9 +4204,15 @@
       wordSlots.forEach((slot, index) => slot.classList.toggle("on", index < filled));
     }
     steerLine.classList.toggle("hidden", !engine.awaitingSteer);
-    if (!isClassic && !isTimeAttack) {
-      scoreLine.textContent = String(score.total(engine.hasWon, engine.mode) | 0);
+    if (showsDailyLossSpoiler()) {
+      syncDailySpoiler();
+    } else if (!isClassic && !isTimeAttack) {
+      hideDailySpoiler();
+      const runScore = score.total(engine.hasWon, engine.mode);
+      scoreLine.textContent = String(DailyProgress.displayedScore(runScore) | 0);
       syncDailyBoard();
+    } else {
+      hideDailySpoiler();
     }
   }
 
@@ -3823,6 +4266,21 @@
     start.classList.remove("over-run");
     showStartRoot();
     pauseEl.classList.remove("hidden");
+  }
+
+  function openOverSettings() {
+    syncSettingsUI();
+    showStartScreen("settings");
+    overEl.classList.add("hidden");
+    start.classList.add("over-run");
+    start.classList.remove("hidden");
+  }
+
+  function closeOverSettings() {
+    start.classList.add("hidden");
+    start.classList.remove("over-run");
+    showStartRoot();
+    overEl.classList.remove("hidden");
   }
 
   function openPauseSubmenu(name) {
@@ -4102,6 +4560,10 @@
         closePauseSubmenu();
         return;
       }
+      if (overlayOpen && btn.dataset.open === "root") {
+        closeOverSettings();
+        return;
+      }
       if (btn.dataset.open === "score") renderScoreTable();
       if (["settings", "gameplay", "graphics", "audio"].includes(btn.dataset.open)) {
         syncSettingsUI();
@@ -4197,6 +4659,11 @@
     if (engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
   });
   hintBtn.addEventListener("click", toggleHint);
+  topMeter.addEventListener("click", revealDailySpoiler);
+  topMeter.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") revealDailySpoiler(event);
+  });
+  dailySpoilerBtn.addEventListener("click", revealDailySpoiler);
   purgeBtn.addEventListener("click", () => {
     if (engine.tryPurge()) {
       audio.playEffect("Purge");
@@ -4228,6 +4695,14 @@
     audio.playClick();
     goHome();
   });
+  document.getElementById("over-settings-btn").addEventListener("click", () => {
+    audio.playClick();
+    openOverSettings();
+  });
+
+  window.addEventListener("pagehide", () => {
+    persistDailyScore();
+  });
 
   window.addEventListener("pointerdown", () => {
     audio.unlock();
@@ -4239,6 +4714,7 @@
   document.addEventListener("visibilitychange", () => {
     titleMarquee.setPaused(document.hidden);
     if (document.hidden) {
+      persistDailyScore();
       audio.pauseAll();
       return;
     }
@@ -4281,6 +4757,7 @@
   }
 
   function boot() {
+    DailyClock.epoch();
     applyChroma();
     loadSettings();
     syncSettingsUI();
@@ -4296,7 +4773,12 @@
       ? Promise.all([
           document.fonts.load("400 16px Inter"),
           document.fonts.load("500 16px Inter"),
+          document.fonts.load("600 120px Inter"),
+          document.fonts.load("700 88px Inter"),
           document.fonts.load("700 48px Inter"),
+          document.fonts.load("500 28px \"EB Garamond\""),
+          document.fonts.load("400 28px OPTIEngraversOldEnglish"),
+          document.fonts.load("400 88px OPTIEngraversOldEnglish"),
         ])
       : Promise.resolve();
   interReady.then(boot).catch(boot);

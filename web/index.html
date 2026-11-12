@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Snakespeare</title>
   <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
-  <link rel="stylesheet" href="game.css?v=67" />
+  <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="stylesheet" href="game.css?v=105" />
 </head>
 <body>
   <svg id="fx" aria-hidden="true" focusable="false">
@@ -42,6 +44,7 @@
           <button type="button" id="hint-btn" class="hud-btn" title="E" aria-label="hint"><span class="hud-icon hud-icon-hint"></span></button>
         </div>
         <div id="hint-line" class="hidden"></div>
+        <button type="button" id="daily-spoiler-btn" class="hidden">Click to reveal the word</button>
         <p id="steer-line" class="hidden">Hold left click to steer or use WASD keys</p>
       </div>
       <div class="hud-bottom">
@@ -228,14 +231,27 @@
     </div>
 
     <div id="over" class="panel hidden">
-      <p id="epitaph"></p>
-      <p id="over-score"></p>
-      <button type="button" id="retry-btn">Play again</button>
-      <button type="button" id="over-home-btn" class="ghost">Home</button>
+      <div class="over-copy">
+        <p class="over-banner-slot">
+          <span class="over-banner-sizer" aria-hidden="true">Victory!</span>
+          <span id="over-banner">Vanquished!</span>
+        </p>
+        <p id="over-score"></p>
+        <div class="epitaph-slot">
+          <p id="epitaph-sizer" aria-hidden="true"></p>
+          <p id="epitaph"></p>
+        </div>
+        <div class="over-menu">
+          <button type="button" id="retry-btn" class="text-btn">play again</button>
+          <button type="button" id="over-home-btn" class="text-btn">home</button>
+          <button type="button" id="over-settings-btn" class="text-btn">settings</button>
+        </div>
+      </div>
     </div>
+    <div id="win-flash" aria-hidden="true"></div>
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=126"></script>
+  <script src="game.js?v=157"></script>
 </body>
 </html>
