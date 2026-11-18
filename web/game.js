@@ -19,10 +19,58 @@
   const SETTINGS_KEY = "snakespeare.settings";
   const SCORES_KEY = "snakespeare.scores";
   const CAREER_KEY = "snakespeare.careerScore";
+  const TUTORIAL_KEY = "snakespeare.tutorialSeen";
+  const PLAYER_ID_KEY = "snakespeare.playerId";
+  const PLAYER_NAME_KEY = "snakespeare.playerName";
+  const PLAYER_NAME_MAX = 24;
+  const NAME_SET1 = [
+    "Claybrained",
+    "Lilylivered",
+    "Beetleheaded",
+    "Creamfaced",
+    "Knottypated",
+    "Soddenwitted",
+    "Milklivered",
+    "Pigeonlivered",
+    "Fustilarian",
+    "Rampallian",
+    "Scullion",
+    "Threeinch",
+    "Bullspizzle",
+    "Whoresonzed",
+    "Carbuncle",
+  ];
+  const NAME_SET2 = [
+    "Wretch",
+    "Rogue",
+    "Varlet",
+    "Caitiff",
+    "Minnow",
+    "Wheyface",
+    "Scullion",
+    "Hero",
+    "Angel",
+    "Goddess",
+    "Champion",
+    "Paragon",
+    "Jewel",
+    "Pearl",
+    "Grace",
+  ];
+  const NAME_COMBO_COUNT = NAME_SET1.length * NAME_SET2.length;
+  const TUTORIAL_PUZZLE = {
+    word: "snake",
+    hints: [
+      "Might describe your ex.",
+      "The house animal of Slytherin.",
+      "The first half of this game’s name.",
+    ],
+  };
   const SPEED_MIN = 100;
   const SPEED_MAX = 220;
   const AUDIO_BASE = "assets/audio/";
   const LOOP_VOLUME = 0.45;
+  const SOUND_OFF = true;
   const HINT_MUSIC_RATE = 0.5;
   const BOOST_MUSIC_RATE = 2;
   const HINT_HOLD = 4;
@@ -79,6 +127,14 @@
       maxLen: 12,
       duration: 60,
       pointsPerWord: 10,
+    },
+    tutorial: {
+      cruise: 170,
+      wordGoal: 1,
+      winPoints: 0,
+      minLen: 0,
+      maxLen: 12,
+      duration: null,
     },
   };
 
@@ -159,10 +215,9 @@
       this.cursor = 0;
       this.order = shuffle(this.puzzles);
     }
-    daily(dayIndex, epochMs) {
+    daily(dayIndex) {
       const count = this.puzzles.length || 1;
-      const origin = Math.floor(Number(epochMs) / 86400000);
-      const index = (((origin + (Number(dayIndex) || 0)) % count) + count) % count;
+      const index = (((Number(dayIndex) || 0) % count) + count) % count;
       return this.puzzles[index];
     }
     puzzleByWord(word) {
@@ -946,6 +1001,8 @@
       this.baselineMixCorrectShare = 0.1;
       this.timeAttackMixCorrectShare = 0.8;
       this.baselineMixDecoyShare = 0.45;
+      this.tutorialMixCorrectShare = 0.8;
+      this.tutorialMixDecoyShare = 0.1;
       this.timeAttackSlotCeiling = 10000;
       this.openingEdgeBand = 96;
       this.openingPathClearance = 56;
@@ -971,6 +1028,9 @@
     }
     get liveGlyphScale() {
       return this.victoryParadeActive ? 1.55 : 1;
+    }
+    isWordHunt() {
+      return this.mode === "dailyWord" || this.mode === "tutorial";
     }
 
     resetEmpty() {
@@ -1015,12 +1075,37 @@
       this.victoryParadeActive = false;
       this.spawnProtect = 0;
       this.awaitingSteer = false;
+      this.curtain = false;
+      this.holdField = false;
+      this.introLock = false;
+      this.tutorialStrobe = true;
+      this.tutorialGlow = 1;
+      this.tutorialStrobeAt = 0;
+      this.tutorialLetterAlpha = 1;
+      this.tutorialLetterAt = 0;
+      this.tutorialGridAt = 0;
+      this.tutorialMoveShown = false;
+      this.tutorialHunt = false;
+      this.tutorialHudHold = false;
+      this.tutorialHudOn = false;
+      this.tutorialRetryHint = false;
+      this.tutorialHintReady = false;
+      this.tutorialTour = false;
+      this.tutorialMuteEat = false;
+      this.tutorialWrongWordLock = false;
+      this.tutorialKeepCopy = false;
+      this.tutorialEdgeLock = false;
       this.letterHintsUsed = 0;
       this.hintsUsed = 0;
       this.onLetterSwallowed = null;
       this.onWordScored = null;
       this.onLetterEaten = null;
       this.onFireworkBurst = null;
+      this.onTutorialHuntMiss = null;
+      this.onTutorialHuntHit = null;
+      this.onTutorialHuntEdge = null;
+      this.onTutorialWrongWord = null;
+      this.onTutorialWin = null;
     }
 
     radius(size) {
@@ -1056,6 +1141,26 @@
       this.speed = this.cruiseSpeed;
       this.heading = PI;
       this.awaitingSteer = true;
+      this.curtain = false;
+      this.introLock = false;
+      this.tutorialStrobe = true;
+      this.tutorialGlow = 1;
+      this.tutorialStrobeAt = 0;
+      this.tutorialLetterAlpha = 1;
+      this.tutorialLetterAt = 0;
+      this.tutorialGridAt = 0;
+      this.tutorialMoveShown = false;
+      this.tutorialHunt = false;
+      this.tutorialHudHold = false;
+      this.tutorialHudOn = false;
+      this.tutorialRetryHint = false;
+      this.tutorialHintReady = false;
+      this.tutorialTour = false;
+      this.tutorialMuteEat = false;
+      this.tutorialWrongWordLock = false;
+      this.tutorialKeepCopy = false;
+      this.tutorialEdgeLock = false;
+      this.holdField = mode === "tutorial";
       this.fireworkCubes = [];
       this.eatCrumbs = [];
       this.nextFireworkAt = 0;
@@ -1080,7 +1185,7 @@
       this.layoutGlyphs();
       if (mode === "timeAttack") this.spawnTimeAttackOpeningField();
       else if (mode === "classic") this.spawnClassicField();
-      else {
+      else if (!this.holdField) {
         this.spawnFloaters();
         this.populateOpeningView();
       }
@@ -1089,7 +1194,7 @@
     }
 
     resetProgress(puzzle) {
-      if (this.mode === "dailyWord") {
+      if (this.isWordHunt()) {
         this.word = puzzle.word.split("");
         this.hints = puzzle.hints || [];
         this.revealedSlots = new Set([0]);
@@ -1145,6 +1250,7 @@
     fieldLetterCount() {
       if (this.mode === "timeAttack") return this.timeAttackFloaterCount;
       if (this.mode === "classic") return this.classicLetterGoal;
+      if (this.mode === "tutorial") return Math.round(this.dailyFloaterCount / 2);
       return this.dailyFloaterCount;
     }
 
@@ -1191,6 +1297,10 @@
         this.lastTimestamp = timestamp;
         return;
       }
+      if (this.mode === "tutorial" && this.tutorialTour) {
+        this.lastTimestamp = timestamp;
+        return;
+      }
       let step = Math.min(Math.max(timestamp - this.lastTimestamp, 0), 1 / 30) * Math.max(this.timeScale, 0);
       if (this.awaitingSteer) step *= this.introPace;
       this.lastTimestamp = timestamp;
@@ -1229,6 +1339,10 @@
         if (this.awaitingSteer) this.bounceHeadInsideArena();
         this.updateCamera();
         if (!this.awaitingSteer && this.isOutOfWorld(this.head)) {
+          if (this.mode === "tutorial" && this.onTutorialHuntEdge) {
+            this.onTutorialHuntEdge();
+            return;
+          }
           this.die();
           return;
         }
@@ -1241,7 +1355,11 @@
       this.layoutGlyphs();
       if (this.mode === "classic") this.maintainClassicLocalField();
 
-      if (!this.awaitingSteer && this.mode === "dailyWord" && !this.hasWon && this.stayingCount() >= this.word.length) {
+      if (!this.awaitingSteer && this.isWordHunt() && !this.hasWon && this.stayingCount() >= this.word.length) {
+        if (this.mode === "tutorial" && this.tutorialHudOn && this.onTutorialWrongWord) {
+          this.onTutorialWrongWord();
+          return;
+        }
         this.die();
         return;
       }
@@ -1295,6 +1413,10 @@
     }
 
     die(epitaph, shatter = true, timedOut = false) {
+      if (this.mode === "tutorial" && this.onTutorialHuntEdge) {
+        this.onTutorialHuntEdge();
+        return;
+      }
       if (!epitaph) {
         const snakeLetters = this.body.filter((l) => l.departure == null).length + this.swallowing.length;
         const remaining =
@@ -1399,6 +1521,10 @@
 
     swallow(character) {
       if (this.hasWon || this.isDead || this.isTimeUp) return;
+      if (this.mode === "tutorial" && this.tutorialHunt && !this.tutorialHudOn && character === "n") {
+        this.tutorialHudOn = true;
+        if (this.onTutorialHuntHit) this.onTutorialHuntHit();
+      }
       if (this.mode === "timeAttack") {
         this.swallowTimeAttack(character);
         return;
@@ -1412,6 +1538,10 @@
       }
       const slot = this.claimableSlot(character);
       if (slot == null && this.stayingCount() + this.swallowing.length + 1 >= this.word.length) {
+        if (this.mode === "tutorial" && this.tutorialHudOn && this.onTutorialWrongWord) {
+          this.onTutorialWrongWord();
+          return;
+        }
         if (this.onLetterSwallowed) this.onLetterSwallowed(false);
         this.die();
         return;
@@ -1420,7 +1550,13 @@
       if (slot != null) this.revealedSlots.add(slot);
       this.swallowing.push({ character, slot, travel: 0, passed: 0 });
       this.refreshCanPurge();
-      if (this.revealedSlots.size === this.word.length) this.win(pick(WIN_LINES));
+      if (this.revealedSlots.size === this.word.length) {
+        if (this.mode === "tutorial" && this.onTutorialWin) {
+          this.onTutorialWin();
+          return;
+        }
+        this.win(pick(WIN_LINES));
+      }
     }
 
     swallowTimeAttack(character) {
@@ -1674,7 +1810,7 @@
         }
       }
       if (this.purgeWaveIndex != null && place <= this.purgeWaveIndex) this.purgeWaveIndex += 1;
-      if (letter.slot != null && this.mode === "dailyWord") this.shoveOutJunk();
+      if (letter.slot != null && this.isWordHunt()) this.shoveOutJunk();
     }
 
     shoveOutJunk() {
@@ -1822,7 +1958,7 @@
       const floater = this.makeFloater(exit.position, character, this.fontSize);
       floater.velocity = { x: Math.cos(exit.angle) * spit, y: Math.sin(exit.angle) * spit };
       floater.swallowGrace = grace;
-      floater.opacity = this.mode === "dailyWord" ? 0.3 : 0.7;
+      floater.opacity = this.isWordHunt() ? 0.3 : 0.7;
       this.bounceOffRim(floater);
       return floater;
     }
@@ -1830,7 +1966,7 @@
     refreshCanPurge() {
       let purgeable = false;
       if (this.mode === "timeAttack") purgeable = this.canPurgeTimeAttackMistake();
-      else if (this.mode === "dailyWord") purgeable = this.firstPurgeableIndex() != null;
+      else if (this.isWordHunt()) purgeable = this.firstPurgeableIndex() != null;
       this.canPurge =
         !this.isDead &&
         !this.hasWon &&
@@ -1885,7 +2021,7 @@
     }
 
     revealNextLetterFromHint() {
-      if (this.mode !== "dailyWord" || this.isDead || this.hasWon) return null;
+      if (!this.isWordHunt() || this.isDead || this.hasWon) return null;
       const slot = this.word.findIndex((_, i) => !this.revealedSlots.has(i));
       if (slot < 0) return null;
       this.letterHintsUsed += 1;
@@ -2134,6 +2270,129 @@
       );
     }
 
+    spawnTutorialOthers(opts) {
+      const instant = !!(opts && opts.instant);
+      this.spawnFloaters();
+      const prefixLength = this.sequentialPrefixLength();
+      this.floaters.forEach((floater, index) => {
+        floater.mixedForPrefixLength = null;
+        this.stampFloaterMix(index, prefixLength);
+      });
+      this.layoutTutorialOpening(instant);
+      this.refreshActiveFloaters();
+    }
+
+    layoutTutorialOpening(instant) {
+      const view = { x: this.camera.x, y: this.camera.y, w: this.viewport.w, h: this.viewport.h };
+      const pad = Math.max(88, this.floaterMaxSize);
+      const keepHead = this.radius(this.fontSize) + this.radius(this.floaterMaxSize) + 80;
+      const origin = this.head;
+      for (const floater of this.floaters) {
+        if (!this.inView(floater.position, 80)) continue;
+        let point = this.randomWorldPoint();
+        let tries = 0;
+        while (this.inView(point, this.floaterMaxSize) && tries < 40) {
+          point = this.randomWorldPoint();
+          tries += 1;
+        }
+        floater.position = point;
+        floater.seenByCamera = false;
+      }
+      const inset = (point) => ({
+        x: clamp(point.x, view.x + pad, view.x + view.w - pad),
+        y: clamp(point.y, view.y + pad, view.y + view.h - pad),
+      });
+      const corners = [
+        { ch: "n", size: this.fontSize, ...inset({ x: view.x + pad, y: view.y + pad }) },
+        { ch: "e", ...inset({ x: view.x + view.w - pad, y: view.y + pad }) },
+        { ch: "a", ...inset({ x: view.x + pad, y: view.y + view.h - pad }) },
+        { ch: "k", ...inset({ x: view.x + view.w - pad, y: view.y + view.h - pad }) },
+      ];
+      const occupied = (site) =>
+        hypot(site.x - origin.x, site.y - origin.y) < keepHead ||
+        corners.some((corner) => hypot(site.x - corner.x, site.y - corner.y) < keepHead * 0.75);
+      const band = Math.max(78, Math.min(view.w, view.h) * 0.13);
+      const spacing = Math.max(100, Math.min(view.w, view.h) * 0.14);
+      const edgeSites = this.hexSites(
+        { x: view.x + pad, y: view.y + pad, w: view.w - pad * 2, h: view.h - pad * 2 },
+        spacing,
+        spacing * 0.12
+      ).filter((site) => {
+        if (occupied(site)) return false;
+        const toEdge = Math.min(
+          site.x - view.x,
+          view.x + view.w - site.x,
+          site.y - view.y,
+          view.y + view.h - site.y
+        );
+        if (toEdge > band) return false;
+        const relY = (site.y - view.y) / Math.max(view.h, 1);
+        const relX = (site.x - view.x) / Math.max(view.w, 1);
+        if (relY < 0.5 && relX > 0.22 && relX < 0.78) return false;
+        if (relY > 0.86 && relX > 0.32 && relX < 0.68) return false;
+        return true;
+      });
+      const sites = corners.concat(shuffle(edgeSites).slice(0, 12));
+      let donor = 0;
+      const prefix = this.sequentialPrefixLength();
+      for (const site of sites) {
+        while (donor < this.floaters.length && this.inView(this.floaters[donor].position, 80)) donor += 1;
+        let floater;
+        if (donor >= this.floaters.length) {
+          floater = this.makeFloater(site, site.ch);
+          this.floaters.push(floater);
+        } else {
+          floater = this.floaters[donor];
+          floater.position = { x: site.x, y: site.y };
+          donor += 1;
+        }
+        if (site.ch) {
+          floater.character = site.ch;
+          if (site.size) floater.fontSize = site.size;
+          floater.mixedForPrefixLength = prefix;
+          if (site.ch === "n") floater.seenByCamera = true;
+        }
+      }
+      const now = performance.now();
+      const maxD = hypot(view.w * 0.5, view.h * 0.5) || 1;
+      for (const floater of this.floaters) {
+        if (instant || !this.inView(floater.position, 40)) {
+          floater.appearAt = 0;
+          floater.opacity = 1;
+          floater.visualScale = 1;
+          continue;
+        }
+        const delay = 80 + (hypot(floater.position.x - origin.x, floater.position.y - origin.y) / maxD) * 560;
+        floater.appearAt = now + delay;
+        floater.opacity = 0;
+        floater.visualScale = 0.12;
+      }
+    }
+
+    resetTutorialSnake() {
+      this.isDead = false;
+      this.hasWon = false;
+      this.epitaph = "";
+      this.timeScale = 1;
+      this.cancelIngests();
+      this.body = [this.makeBodyLetter(this.word[0], 0, 1, 1, 1)];
+      this.swallowing = [];
+      this.eatCrumbs = [];
+      this.revealedSlots = new Set([0]);
+      this.head = { ...this.worldCenter };
+      this.heading = PI;
+      this.desiredHeading = null;
+      this.speed = this.cruiseSpeed;
+      this.awaitingSteer = true;
+      this.spawnProtect = 0.55;
+      this.lastTimestamp = null;
+      this.fillTrailBehindHead();
+      this.layoutGlyphs();
+      this.updateCamera();
+      this.refreshCanPurge();
+      this.refreshDisplayedChain();
+    }
+
     clampFloaterTilt(floater) {
       const sign = floater.angle >= 0 ? 1 : -1;
       let magnitude = Math.abs(floater.angle);
@@ -2179,7 +2438,7 @@
       for (const floater of this.floaters) {
         if (floater.swallowGrace > 0) {
           floater.swallowGrace = Math.max(0, floater.swallowGrace - step);
-          if (this.mode === "dailyWord") {
+          if (this.isWordHunt()) {
             const recovered = 1 - floater.swallowGrace / this.purgeSwallowGrace;
             floater.opacity = 0.3 + 0.7 * clamp(recovered, 0, 1);
           }
@@ -2211,10 +2470,10 @@
     }
 
     swallowFloaters() {
-      if (this.awaitingSteer || this.spawnProtect > 0 || this.isDead || this.hasWon || this.isTimeUp) return;
+      if (this.awaitingSteer || this.spawnProtect > 0 || this.tutorialMuteEat || this.isDead || this.hasWon || this.isTimeUp) return;
       const mouth = this.glyphs[0] ? this.glyphs[0].position : this.head;
       const mouthRadius = this.radius(this.fontSize) + this.floaterGap + this.mouthReach;
-      const capacity = this.mode === "dailyWord" ? this.word.length : this.timeAttackSlotCeiling;
+      const capacity = this.isWordHunt() ? this.word.length : this.timeAttackSlotCeiling;
       const eaten = [];
       for (const index of this.activeFloaters) {
         const floater = this.floaters[index];
@@ -2253,11 +2512,21 @@
         floater.visualScale = 1 - 0.92 * pull;
         if (floater.ingest >= 1) finished.push(index);
       }
-      for (const index of finished) this.finishIngest(index);
+      for (const index of finished) {
+        const field = this.floaters;
+        this.finishIngest(index);
+        if (this.floaters !== field) break;
+      }
     }
 
     finishIngest(index) {
       const floater = this.floaters[index];
+      const huntMiss =
+        this.mode === "tutorial" && this.tutorialHunt && !this.tutorialHudOn && floater.character !== "n";
+      if (huntMiss) {
+        if (this.onTutorialHuntMiss) this.onTutorialHuntMiss();
+        return;
+      }
       this.swallow(floater.character);
       if (this.isDead) return;
       if (this.mode === "classic") {
@@ -2434,8 +2703,14 @@
 
     mixCharacter(intended, decoys) {
       const roll = Math.random();
-      const correctShare = this.mode === "timeAttack" ? this.timeAttackMixCorrectShare : this.baselineMixCorrectShare;
-      const decoyShare = this.mode === "timeAttack" ? 0 : this.baselineMixDecoyShare;
+      const correctShare =
+        this.mode === "tutorial"
+          ? this.tutorialMixCorrectShare
+          : this.mode === "timeAttack"
+            ? this.timeAttackMixCorrectShare
+            : this.baselineMixCorrectShare;
+      const decoyShare =
+        this.mode === "timeAttack" ? 0 : this.mode === "tutorial" ? this.tutorialMixDecoyShare : this.baselineMixDecoyShare;
       if (intended.length && roll < correctShare) return pick(intended);
       if (roll < correctShare + decoyShare && decoys.length) return pick(decoys);
       const blocked = new Set([...intended, ...decoys]);
@@ -2847,7 +3122,7 @@
 
     playBed() {
       this.stopLobby();
-      if (!this.musicEnabled) return;
+      if (SOUND_OFF || !this.musicEnabled) return;
       this.ensureGraph();
       this.bed.currentTime = 0;
       this.bed.volume = LOOP_VOLUME;
@@ -2856,7 +3131,7 @@
     }
 
     resumeBed() {
-      if (!this.musicEnabled) return;
+      if (SOUND_OFF || !this.musicEnabled) return;
       this.ensureGraph();
       this.bed.volume = LOOP_VOLUME;
       if (this.bed.paused) this.bed.play().catch(() => {});
@@ -2874,7 +3149,7 @@
 
     playLobby() {
       this.stopBed();
-      if (!this.musicEnabled) return;
+      if (SOUND_OFF || !this.musicEnabled) return;
       this.ensureGraph();
       this.lobby.volume = LOOP_VOLUME;
       if (this.lobby.paused) this.lobby.play().catch(() => {});
@@ -2913,7 +3188,7 @@
     }
 
     playClip(src) {
-      if (!this.sfxEnabled) return;
+      if (SOUND_OFF || !this.sfxEnabled) return;
       this.ensureGraph();
       const sfx = new Audio(src);
       sfx.preload = "auto";
@@ -2935,6 +3210,82 @@
       if (!on) this.pauseAll();
     }
   }
+
+  function newPlayerId() {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `id-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function hash32(str) {
+    let h = 2166136261;
+    for (let i = 0; i < str.length; i++) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function displayNameFor(id) {
+    const n = hash32(String(id)) % NAME_COMBO_COUNT;
+    return NAME_SET1[Math.floor(n / NAME_SET2.length)] + NAME_SET2[n % NAME_SET2.length];
+  }
+
+  function sanitizeUsername(raw) {
+    let next = String(raw || "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
+    next = next.replace(/\s+/g, " ");
+    if (next.length > PLAYER_NAME_MAX) next = next.slice(0, PLAYER_NAME_MAX).trim();
+    return next;
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (ch) => {
+      if (ch === "&") return "&amp;";
+      if (ch === "<") return "&lt;";
+      if (ch === ">") return "&gt;";
+      if (ch === '"') return "&quot;";
+      return "&#39;";
+    });
+  }
+
+  const PlayerIdentity = {
+    id: null,
+    name: null,
+    ensure() {
+      let id = "";
+      let name = "";
+      try {
+        id = localStorage.getItem(PLAYER_ID_KEY) || "";
+        name = localStorage.getItem(PLAYER_NAME_KEY) || "";
+      } catch (_) {
+        /* private mode still gets an in-memory identity */
+      }
+      if (!id) id = newPlayerId();
+      if (!name) name = displayNameFor(id);
+      this.id = id;
+      this.name = name;
+      try {
+        localStorage.setItem(PLAYER_ID_KEY, id);
+        localStorage.setItem(PLAYER_NAME_KEY, name);
+      } catch (_) {
+        /* keep the in-memory id and name */
+      }
+      return this;
+    },
+    setName(raw) {
+      this.ensure();
+      const next = sanitizeUsername(raw);
+      if (!next) return this.name;
+      this.name = next;
+      try {
+        localStorage.setItem(PLAYER_NAME_KEY, next);
+      } catch (_) {
+        /* keep the in-memory name */
+      }
+      return this.name;
+    },
+  };
 
   const ScoreBoard = {
     load() {
@@ -2975,27 +3326,35 @@
   const words = window.SNAKESPEARE_WORDS || ["cat", "dog", "the", "and", "play", "word", "snake"];
   const lexicon = new Lexicon(words);
   const bank = new WordBank(puzzles);
-  const EPOCH_KEY = "snakespeare.personalEpoch";
   const DAILY_KEY = "snakespeare.dailyProgress";
+  const LEADERBOARD_API = "/api/daily";
   const DAY_MS = 24 * 60 * 60 * 1000;
+  const DAILY_ORIGIN = { y: 2024, m: 0, d: 1 };
+  const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   const DailyClock = {
-    epoch() {
-      try {
-        const raw = localStorage.getItem(EPOCH_KEY);
-        const parsed = Number(raw);
-        if (raw != null && raw !== "" && Number.isFinite(parsed) && parsed > 0) return parsed;
-        const now = Date.now();
-        localStorage.setItem(EPOCH_KEY, String(now));
-        return now;
-      } catch (_) {
-        if (!this.fallback) this.fallback = Date.now();
-        return this.fallback;
-      }
+    at(now) {
+      return now instanceof Date ? now : new Date(now == null ? Date.now() : now);
+    },
+    localMidnight(now) {
+      const d = this.at(now);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    },
+    dateKey(now) {
+      const d = this.at(now);
+      const month = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${d.getFullYear()}-${month}-${day}`;
     },
     dayIndex(now) {
-      const at = now == null ? Date.now() : now;
-      return Math.floor((at - this.epoch()) / DAY_MS);
+      const today = this.localMidnight(now).getTime();
+      const origin = new Date(DAILY_ORIGIN.y, DAILY_ORIGIN.m, DAILY_ORIGIN.d).getTime();
+      return Math.round((today - origin) / DAY_MS);
+    },
+    msUntilNextMidnight(now) {
+      const d = this.at(now);
+      const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+      return Math.max(1, next.getTime() - d.getTime());
     },
   };
 
@@ -3005,11 +3364,13 @@
       try {
         const raw = JSON.parse(localStorage.getItem(DAILY_KEY) || "null");
         if (!raw || typeof raw !== "object") return null;
+        const dateKey = typeof raw.dateKey === "string" ? raw.dateKey : "";
         const dayIndex = Number(raw.dayIndex);
         const word = typeof raw.word === "string" ? raw.word : "";
-        if (!Number.isFinite(dayIndex) || !word) return null;
+        if (!DATE_KEY_RE.test(dateKey) || !Number.isFinite(dayIndex) || !word) return null;
         const best = Number(raw.best);
         return {
+          dateKey,
           dayIndex,
           word,
           best: Number.isFinite(best) && best > 0 ? best : 0,
@@ -3021,6 +3382,7 @@
     },
     write(state) {
       this.state = {
+        dateKey: state.dateKey,
         dayIndex: state.dayIndex,
         word: state.word,
         best: state.best,
@@ -3033,14 +3395,16 @@
       }
     },
     ensure() {
+      const dateKey = DailyClock.dateKey();
       const dayIndex = DailyClock.dayIndex();
       const stored = this.load();
-      if (stored && stored.dayIndex === dayIndex) {
+      if (stored && stored.dateKey === dateKey) {
         this.state = stored;
         return stored;
       }
-      const puzzle = bank.daily(dayIndex, DailyClock.epoch());
+      const puzzle = bank.daily(dayIndex);
       const fresh = {
+        dateKey,
         dayIndex,
         word: puzzle.word,
         best: 0,
@@ -3049,9 +3413,9 @@
       this.write(fresh);
       return fresh;
     },
-    applyAttempt(runScore, won, dayIndex) {
+    applyAttempt(runScore, won, dayIndex, dateKey) {
       const state = this.load();
-      if (!state || state.dayIndex !== dayIndex) return 0;
+      if (!state || state.dayIndex !== dayIndex || state.dateKey !== dateKey) return 0;
       this.state = state;
       if (state.locked) return 0;
       const scoreValue = Math.max(0, Number(runScore) || 0);
@@ -3075,7 +3439,7 @@
   };
   const HOWTO = {
     dailyWord:
-      "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nEat the letters to spell one word, once a day.",
+      "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, E hints, C purges, Q or Space pauses.\n\nEat the letters to spell today's shared word. It changes at midnight local time.",
     classic:
       "Steer with W A S D, the arrow keys, or hold the left mouse button and aim where you want to go.\nZ boosts, Control brakes, Q or Space pauses.\n\nCollect every letter on the board. Touching your own body or the edge of the arena ends the run.",
     timeAttack:
@@ -3083,7 +3447,7 @@
   };
   const RULES = {
     dailyWord:
-      "One word, once a day.\nEat the letters to spell it.\nRetries keep your best score; a win locks it for the day.\n\nScore:\n+10 per correct letter, ±3 for 3-in-a-row streaks\n\n-3 per hint or purge\n\nClean win (No hints, No purges): bonus of half your word's score",
+      "One shared word a day. It changes at midnight in your timezone.\nEat the letters to spell it.\nRetries keep your best score; a win locks it for the day.\n\nScore:\n+10 per correct letter, ±3 for 3-in-a-row streaks\n\n-3 per hint or purge\n\nClean win (No hints, No purges): bonus of half your word's score",
     classic:
       "Collect every letter on the board without dying. Touching your own body or the edge of the arena ends the run.\n\nScoring: Clear the board for 50 points. Die before finishing, and you score 0.",
     timeAttack:
@@ -3112,6 +3476,12 @@
   const epitaphSizer = document.getElementById("epitaph-sizer");
   const epitaphSlot = epitaphEl.closest(".epitaph-slot");
   const winFlash = document.getElementById("win-flash");
+  const tutorialLine = document.getElementById("tutorial-line");
+  const tutorialSkip = document.getElementById("tutorial-skip");
+  const tutorialCursor = document.getElementById("tutorial-cursor");
+  const tutorialSteer = document.getElementById("tutorial-steer");
+  const tutorialSteerLine = document.getElementById("tutorial-steer-line");
+  const TUTORIAL_STEER_HTML = "Use your mouse or WASD to<br>move the s towards n";
   const topMeter = document.getElementById("top-meter");
   const topBar = document.getElementById("top-bar");
   const topBarFill = document.getElementById("top-bar-fill");
@@ -3139,6 +3509,21 @@
   let epitaphTimer = 0;
   let winFlashTimer = 0;
   let dailySpoilerRevealed = false;
+  let tutorialQuoteTimer = 0;
+  let tutorialTypeTimer = 0;
+  let tutorialLoopTimer = 0;
+  const TUTORIAL_REVEAL_MS = 3600;
+  const TUTORIAL_HOLD_MS = 520;
+  const TUTORIAL_FADE_MS = 400;
+  const TUTORIAL_BEFORE_LETTER_MS = 620;
+  const TUTORIAL_LETTER_FADE = 0.5;
+  const TUTORIAL_STROBE_DELAY = 0.12;
+  const TUTORIAL_GLOW_RAMP = 0.4;
+  const TUTORIAL_GRID_DELAY = 0.3;
+  const TUTORIAL_GRID_GROW = 0.72;
+  const TUTORIAL_GRID_RING = 0.22;
+  const TUTORIAL_CURSOR_CYCLE_MS = 6000;
+  const TUTORIAL_FIELD_FADE = 0.32;
   const keys = new Set();
   const POINTER_DEADZONE = 18;
   const pointer = {
@@ -3228,10 +3613,25 @@
     let x = 0;
     let y = 0;
     // Canvas +Y is down. W / ArrowUp must decrease Y so the snake swims toward the top of the screen.
-    if (isHeld("ArrowLeft", "a", "A", "KeyA")) x -= 1;
-    if (isHeld("ArrowRight", "d", "D", "KeyD")) x += 1;
-    if (isHeld("ArrowUp", "w", "W", "KeyW")) y -= 1;
-    if (isHeld("ArrowDown", "s", "S", "KeyS")) y += 1;
+    if (isHeld("ArrowLeft", "a", "A", "KeyA", "Left")) x -= 1;
+    if (isHeld("ArrowRight", "d", "D", "KeyD", "Right")) x += 1;
+    if (isHeld("ArrowUp", "w", "W", "KeyW", "Up")) y -= 1;
+    if (isHeld("ArrowDown", "s", "S", "KeyS", "Down")) y += 1;
+    if (!x && !y) return null;
+    return Math.atan2(y, x);
+  }
+
+  function headingFromKeyEvent(event) {
+    const code = event.code || "";
+    const key = event.key || "";
+    const letter = key.length === 1 ? key.toLowerCase() : "";
+    const which = event.keyCode || event.which || 0;
+    let x = 0;
+    let y = 0;
+    if (code === "KeyA" || code === "ArrowLeft" || letter === "a" || key === "ArrowLeft" || key === "Left" || which === 65 || which === 37) x -= 1;
+    if (code === "KeyD" || code === "ArrowRight" || letter === "d" || key === "ArrowRight" || key === "Right" || which === 68 || which === 39) x += 1;
+    if (code === "KeyW" || code === "ArrowUp" || letter === "w" || key === "ArrowUp" || key === "Up" || which === 87 || which === 38) y -= 1;
+    if (code === "KeyS" || code === "ArrowDown" || letter === "s" || key === "ArrowDown" || key === "Down" || which === 83 || which === 40) y += 1;
     if (!x && !y) return null;
     return Math.atan2(y, x);
   }
@@ -3250,11 +3650,23 @@
   }
 
   function noteSteer(heading) {
-    if (!playing || paused || overlayOpen || !engine.awaitingSteer || engine.isDead || engine.hasWon) return;
+    if (!playing || paused || engine.isDead || engine.hasWon) return;
+    if (overlayOpen && engine.mode !== "tutorial") return;
+    if (engine.mode === "tutorial" && (engine.curtain || engine.tutorialTour)) return;
+    if (engine.mode === "tutorial" && engine.introLock && !engine.tutorialHunt) return;
+    if (engine.mode !== "tutorial" && tutorialLocked()) return;
+    if (!engine.awaitingSteer) {
+      if (heading != null) engine.desiredHeading = heading;
+      return;
+    }
     engine.awaitingSteer = false;
-    if (heading != null) engine.desiredHeading = heading;
+    engine.curtain = false;
+    engine.introLock = false;
+    if (engine.mode === "tutorial") engine.tutorialHunt = true;
+    engine.desiredHeading = heading != null ? heading : engine.heading;
     engine.updateCamera();
     steerLine.classList.add("hidden");
+    if (engine.mode === "tutorial") dismissTutorialPrompt({ keepLine: keepTutorialCopy() });
   }
 
   function pointerFromEvent(event) {
@@ -3271,7 +3683,7 @@
     const heading = headingFromPointer() ?? engine.heading;
     if (engine.awaitingSteer) noteSteer(heading);
     else engine.desiredHeading = heading;
-    if (engine.mode === "dailyWord") clearHint();
+    if (engine.isWordHunt()) clearHint();
     try {
       canvas.setPointerCapture(event.pointerId);
     } catch (_) {
@@ -3312,19 +3724,619 @@
 
   // Daily career grows only by the increase in today's best. A checkpoint before
   // the run is won does not lock the day; a win locks it so later attempts bank 0.
+  function tutorialLocked() {
+    if (engine.mode === "tutorial" && engine.tutorialHunt && !engine.introLock && !engine.curtain) return false;
+    return !!(engine.curtain || engine.introLock);
+  }
+
+  function tutorialGridScale() {
+    if (engine.mode !== "tutorial" || !engine.introLock) return 1;
+    if (!engine.tutorialGridAt) return 0;
+    return clamp((performance.now() - engine.tutorialGridAt) / (TUTORIAL_GRID_GROW * 1000), 0, 1);
+  }
+
+  function tutorialDotScale(x, y, grow) {
+    if (grow >= 0.999) return 1;
+    if (grow <= 0) return 0;
+    const origin = engine.head;
+    const maxD = hypot(engine.viewport.w * 0.5, engine.viewport.h * 0.5) + GRID_SPACING;
+    const start = (hypot(x - origin.x, y - origin.y) / Math.max(maxD, 1)) * (1 - TUTORIAL_GRID_RING);
+    return easeOut(clamp((grow - start) / TUTORIAL_GRID_RING, 0, 1));
+  }
+
+  function syncTutorialLetterIntro() {
+    if (engine.mode !== "tutorial") return;
+    syncTutorialFieldAppear();
+    if (!engine.tutorialLetterAt) return;
+    const elapsed = (performance.now() - engine.tutorialLetterAt) / 1000;
+    engine.tutorialLetterAlpha = easeOut(clamp(elapsed / TUTORIAL_LETTER_FADE, 0, 1));
+    const strobeAt = TUTORIAL_LETTER_FADE + TUTORIAL_STROBE_DELAY;
+    if (elapsed >= strobeAt) {
+      if (!engine.tutorialStrobeAt) engine.tutorialStrobeAt = performance.now();
+      engine.tutorialStrobe = true;
+      engine.tutorialGlow = easeInOutCubic((performance.now() - engine.tutorialStrobeAt) / (TUTORIAL_GLOW_RAMP * 1000));
+    } else if (!engine.tutorialStrobeAt) {
+      engine.tutorialStrobe = false;
+      engine.tutorialGlow = 0;
+    }
+    if (engine.tutorialStrobeAt && performance.now() - engine.tutorialStrobeAt >= TUTORIAL_GRID_DELAY * 1000 && !engine.tutorialGridAt) {
+      engine.tutorialGridAt = performance.now();
+      lastGridDotTime = 0;
+    }
+    if (
+      engine.tutorialGridAt &&
+      !engine.tutorialMoveShown &&
+      performance.now() - engine.tutorialGridAt >= TUTORIAL_GRID_GROW * (1 - TUTORIAL_GRID_RING) * 1000
+    ) {
+      engine.tutorialMoveShown = true;
+      beginTutorialOthers();
+    }
+  }
+
+  function syncTutorialFieldAppear() {
+    if (engine.mode !== "tutorial" || !engine.floaters.length) return;
+    const now = performance.now();
+    const fade = TUTORIAL_FIELD_FADE * 1000;
+    for (const floater of engine.floaters) {
+      if (!floater.appearAt) continue;
+      const t = easeOut(clamp((now - floater.appearAt) / fade, 0, 1));
+      floater.opacity = t;
+      floater.visualScale = 0.12 + 0.88 * t;
+    }
+  }
+
+  function beginTutorialOthers(opts) {
+    if (!playing || engine.mode !== "tutorial") return;
+    const retry = !!(opts && opts.retry);
+    const reason = opts && opts.reason;
+    engine.tutorialHunt = true;
+    engine.tutorialHudOn = false;
+    engine.tutorialHudHold = true;
+    engine.tutorialRetryHint = false;
+    engine.tutorialKeepCopy = retry;
+    engine.tutorialHintReady = false;
+    engine.tutorialTour = false;
+    hud.classList.add("hidden");
+    hud.classList.remove("tutorial-hide-hint");
+    holdTutorialHudButtons();
+    if (retry) {
+      engine.curtain = false;
+      engine.introLock = false;
+      engine.tutorialLetterAlpha = 1;
+      engine.tutorialStrobe = true;
+      engine.tutorialGlow = 1;
+      engine.resetTutorialSnake();
+      dismissTutorialPrompt({ keepLine: true });
+    }
+    engine.spawnTutorialOthers();
+    if (retry) {
+      playTutorialLine(reason === "edge" ? "Don't touch the edge." : "Wrong letter, eat n", {
+        above: true,
+        hold: 1400,
+        done() {
+          engine.tutorialKeepCopy = false;
+          engine.tutorialRetryHint = false;
+        },
+      });
+      unlockTutorialHunt();
+      return;
+    }
+    playTutorialLine("Alone, it meant nothing.", {
+      above: true,
+      hold: 1000,
+      done: showTutorialCursor,
+    });
+  }
+
+  function tutorialSeen() {
+    try {
+      return localStorage.getItem(TUTORIAL_KEY) === "1";
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function markTutorialSeen() {
+    try {
+      localStorage.setItem(TUTORIAL_KEY, "1");
+    } catch (_) {
+      /* private mode still skips auto-start after this session */
+    }
+  }
+
+  function clearTutorialQuote() {
+    if (tutorialQuoteTimer) {
+      clearTimeout(tutorialQuoteTimer);
+      tutorialQuoteTimer = 0;
+    }
+    if (tutorialTypeTimer) {
+      clearInterval(tutorialTypeTimer);
+      tutorialTypeTimer = 0;
+    }
+    if (tutorialLoopTimer) {
+      clearTimeout(tutorialLoopTimer);
+      tutorialLoopTimer = 0;
+    }
+    tutorialLine.classList.add("hidden");
+    tutorialLine.classList.remove("out", "on", "above");
+    tutorialSkip.classList.add("hidden");
+    tutorialSteer.classList.add("hidden");
+    tutorialSteer.classList.remove("show");
+    tutorialCursor.classList.add("hidden");
+    tutorialCursor.classList.remove("show");
+    resetSteerLineCopy();
+    clearTutorialHudPulses();
+    tutorialHudButtons().forEach((btn) => btn.classList.remove("hud-wait"));
+  }
+
+  function revealTutorialLetter() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.curtain = false;
+    engine.introLock = true;
+    engine.tutorialLetterAt = performance.now();
+    engine.tutorialLetterAlpha = 0;
+    engine.tutorialStrobe = false;
+    engine.tutorialGlow = 0;
+    engine.tutorialStrobeAt = 0;
+    engine.tutorialGridAt = 0;
+    engine.tutorialMoveShown = false;
+    engine.tutorialHunt = false;
+    engine.tutorialHudHold = false;
+    engine.tutorialHudOn = false;
+    engine.tutorialRetryHint = false;
+    engine.tutorialHintReady = false;
+    hud.classList.add("hidden");
+    tutorialSkip.classList.remove("hidden");
+    markTutorialSeen();
+  }
+
+  function tutorialCopyVisible() {
+    return (
+      !tutorialLine.classList.contains("hidden") ||
+      tutorialSteer.classList.contains("show") ||
+      tutorialSteerLine.classList.contains("show")
+    );
+  }
+
+  function syncTutorialMuteEat() {
+    if (engine.mode !== "tutorial") {
+      engine.tutorialMuteEat = false;
+      return;
+    }
+    const mute = tutorialCopyVisible();
+    if (mute && !engine.tutorialMuteEat) engine.cancelIngests();
+    engine.tutorialMuteEat = mute;
+  }
+
+  function setTutorialSlowMo(on) {
+    if (on) {
+      engine.timeScale = 0.2;
+      audio.setRate(HINT_MUSIC_RATE);
+      syncTutorialMuteEat();
+      return;
+    }
+    if (!hintLine.classList.contains("hidden") || tutorialCopyVisible()) {
+      syncTutorialMuteEat();
+      return;
+    }
+    if (engine.isDead || engine.hasWon) return;
+    engine.timeScale = 1;
+    syncMusicRate();
+    syncTutorialMuteEat();
+  }
+
+  function keepTutorialCopy() {
+    return !!(engine.tutorialRetryHint || engine.tutorialKeepCopy);
+  }
+
+  function fillTutorialCopy(el, text) {
+    const src = {
+      hint: "assets/icons/hint-off.svg?v=20",
+      purge: "assets/icons/purge.svg?v=21",
+      boost: "assets/icons/boost.svg?v=20",
+      pause: "assets/icons/pause.svg?v=20",
+    };
+    const parts = String(text).split(/(\{\{(?:hint|purge|boost|pause)\}\})/g);
+    el.replaceChildren();
+    for (const part of parts) {
+      const icon = part === "{{hint}}" ? "hint" : part === "{{purge}}" ? "purge" : part === "{{boost}}" ? "boost" : part === "{{pause}}" ? "pause" : "";
+      if (!icon) {
+        if (part) el.append(part);
+        continue;
+      }
+      const mark = document.createElement("img");
+      mark.src = src[icon];
+      mark.alt = "";
+      mark.className = `tutorial-line-icon tutorial-line-icon-${icon}`;
+      mark.setAttribute("aria-hidden", "true");
+      el.append(mark);
+    }
+  }
+
+  function resetSteerLineCopy() {
+    tutorialSteerLine.classList.remove("copy", "on", "out", "show");
+    tutorialSteerLine.innerHTML = TUTORIAL_STEER_HTML;
+  }
+
+  function playTutorialLine(text, opts) {
+    const done = opts && opts.done;
+    const mid = opts && opts.mid;
+    const begin = opts && opts.begin;
+    const above = !!(opts && opts.above);
+    const hold = opts && opts.hold != null ? opts.hold : TUTORIAL_HOLD_MS;
+    const line = above ? tutorialSteerLine : tutorialLine;
+    if (above) {
+      tutorialLine.classList.add("hidden");
+      tutorialLine.classList.remove("out", "on", "above");
+      tutorialSteerLine.classList.add("copy");
+      const span = document.createElement("span");
+      span.className = "tutorial-copy-text";
+      fillTutorialCopy(span, text);
+      tutorialSteerLine.replaceChildren(span);
+    } else {
+      const span = tutorialLine.querySelector("span");
+      if (span) span.textContent = text;
+      tutorialLine.classList.remove("above");
+      resetSteerLineCopy();
+    }
+    line.classList.remove("hidden", "out", "on");
+    void line.offsetWidth;
+    line.classList.add("on");
+    if (above) line.classList.add("show");
+    setTutorialSlowMo(true);
+    if (begin) begin();
+    if (!done && !mid) return;
+    tutorialQuoteTimer = setTimeout(() => {
+      if (mid) mid();
+      if (!done) return;
+      tutorialQuoteTimer = setTimeout(() => {
+        line.classList.add("out");
+        tutorialQuoteTimer = setTimeout(() => {
+          line.classList.remove("out", "on", "above", "show");
+          if (above) resetSteerLineCopy();
+          else {
+            line.classList.add("hidden");
+            line.classList.remove("out", "on", "above");
+          }
+          done();
+          setTutorialSlowMo(false);
+        }, TUTORIAL_FADE_MS);
+      }, hold);
+    }, TUTORIAL_REVEAL_MS);
+  }
+
+  function showTutorialCursor() {
+    if (!playing || engine.mode !== "tutorial") return;
+    resetSteerLineCopy();
+    tutorialSteer.classList.remove("hidden", "show");
+    tutorialCursor.classList.remove("hidden", "show");
+    void tutorialSteer.offsetWidth;
+    tutorialSteer.classList.add("show");
+    tutorialCursor.classList.add("show");
+    setTutorialSlowMo(true);
+    unlockTutorialHunt();
+    if (tutorialLoopTimer) {
+      clearTimeout(tutorialLoopTimer);
+      tutorialLoopTimer = 0;
+    }
+  }
+
+  function unlockTutorialHunt() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.curtain = false;
+    engine.introLock = false;
+    engine.tutorialHunt = true;
+    engine.tutorialHudHold = true;
+    engine.tutorialHudOn = false;
+    engine.tutorialLetterAlpha = 1;
+    engine.awaitingSteer = true;
+    engine.spawnProtect = 0.4;
+    engine.lastTimestamp = null;
+    hud.classList.add("hidden");
+    tutorialSkip.classList.remove("hidden");
+    audio.playBed();
+    canvas.tabIndex = 0;
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch (_) {
+      canvas.focus();
+    }
+  }
+
+  function dismissTutorialPrompt(opts) {
+    const keepLine = !!(opts && opts.keepLine);
+    if (!keepLine && tutorialQuoteTimer) {
+      clearTimeout(tutorialQuoteTimer);
+      tutorialQuoteTimer = 0;
+    }
+    if (tutorialLoopTimer) {
+      clearTimeout(tutorialLoopTimer);
+      tutorialLoopTimer = 0;
+    }
+    if (!keepLine) {
+      tutorialLine.classList.add("hidden");
+      tutorialLine.classList.remove("out", "on", "above");
+      resetSteerLineCopy();
+    }
+    tutorialSteer.classList.add("hidden");
+    tutorialSteer.classList.remove("show");
+    tutorialCursor.classList.add("hidden");
+    tutorialCursor.classList.remove("show");
+    if (keepLine) setTutorialSlowMo(true);
+    else setTutorialSlowMo(false);
+  }
+
+  function restartTutorialHunt(reason) {
+    if (!playing || engine.mode !== "tutorial") return;
+    beginTutorialOthers({ retry: true, reason });
+  }
+
+  function tutorialHudButtons() {
+    return [hintBtn, purgeBtn, boostBtn, pauseBtn];
+  }
+
+  function clearTutorialHudPulses() {
+    tutorialHudButtons().forEach((btn) => btn.classList.remove("hud-pulse"));
+  }
+
+  function holdTutorialHudButtons() {
+    tutorialHudButtons().forEach((btn) => {
+      btn.classList.add("hud-wait");
+      btn.classList.remove("hud-pulse");
+    });
+  }
+
+  function pulseTutorialHudButton(btn) {
+    clearTutorialHudPulses();
+    btn.classList.remove("hud-wait");
+    void btn.offsetWidth;
+    btn.classList.add("hud-pulse");
+  }
+
+  function revealTutorialHud() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.tutorialHudOn = true;
+    engine.tutorialTour = true;
+    engine.tutorialRetryHint = false;
+    engine.tutorialHintReady = false;
+    dismissTutorialPrompt();
+    playTutorialLine("Congo! collect the rest of the letters to finish the word", {
+      above: true,
+      hold: 900,
+      mid: revealTutorialBoxes,
+      done: showTutorialHintPrompt,
+    });
+  }
+
+  function revealTutorialBoxes() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.tutorialHudHold = false;
+    engine.tutorialHintReady = false;
+    tutorialSkip.classList.add("hidden");
+    holdTutorialHudButtons();
+    hud.classList.remove("hidden");
+    hud.classList.remove("tutorial-hide-hint");
+    updateHud();
+  }
+
+  function showTutorialHintPrompt() {
+    if (!playing || engine.mode !== "tutorial") return;
+    playTutorialLine("Tap {{hint}} or press E for hints and clues", {
+      above: true,
+      hold: 1400,
+      begin() {
+        engine.tutorialHintReady = true;
+        pulseTutorialHudButton(hintBtn);
+      },
+      done: showTutorialPurgePrompt,
+    });
+  }
+
+  function showTutorialPurgePrompt() {
+    if (!playing || engine.mode !== "tutorial") return;
+    playTutorialLine("Tap {{purge}} or press C to spit out your wrong letters", {
+      above: true,
+      hold: 1400,
+      begin() {
+        pulseTutorialHudButton(purgeBtn);
+      },
+      done: showTutorialBoostPrompt,
+    });
+  }
+
+  function showTutorialBoostPrompt() {
+    if (!playing || engine.mode !== "tutorial") return;
+    playTutorialLine("Tap {{boost}} or press Z for a short burst of speed", {
+      above: true,
+      hold: 1400,
+      begin() {
+        pulseTutorialHudButton(boostBtn);
+      },
+      done: showTutorialPausePrompt,
+    });
+  }
+
+  function showTutorialPausePrompt() {
+    if (!playing || engine.mode !== "tutorial") return;
+    playTutorialLine("Tap {{pause}} or press Q/Space to pause the game.", {
+      above: true,
+      hold: 1400,
+      begin() {
+        pulseTutorialHudButton(pauseBtn);
+      },
+      done: startTutorialPlay,
+    });
+  }
+
+  function startTutorialPlay() {
+    if (!playing || engine.mode !== "tutorial") return;
+    clearTutorialHudPulses();
+    tutorialHudButtons().forEach((btn) => btn.classList.remove("hud-wait"));
+    engine.tutorialTour = false;
+    engine.tutorialHudHold = false;
+    engine.tutorialWrongWordLock = false;
+    engine.tutorialKeepCopy = false;
+    engine.curtain = false;
+    engine.introLock = false;
+    engine.tutorialHunt = true;
+    engine.awaitingSteer = false;
+    engine.lastTimestamp = null;
+    engine.refreshCanPurge();
+    setTutorialSlowMo(false);
+  }
+
+  function onTutorialEdge() {
+    if (!playing || engine.mode !== "tutorial") return;
+    if (engine.tutorialHudOn) {
+      onTutorialEdgeAfterHud();
+      return;
+    }
+    restartTutorialHunt("edge");
+  }
+
+  function onTutorialEdgeAfterHud() {
+    if (!playing || engine.mode !== "tutorial" || engine.tutorialEdgeLock) return;
+    engine.tutorialEdgeLock = true;
+    engine.tutorialRetryHint = false;
+    engine.tutorialKeepCopy = true;
+    engine.tutorialHudOn = true;
+    engine.tutorialHunt = true;
+    engine.tutorialHudHold = false;
+    engine.tutorialTour = false;
+    engine.curtain = false;
+    engine.introLock = false;
+    engine.isDead = false;
+    engine.resetTutorialSnake();
+    engine.awaitingSteer = false;
+    engine.spawnTutorialOthers();
+    hud.classList.remove("hidden");
+    playTutorialLine("Don't touch the edge.", {
+      above: true,
+      hold: 1600,
+      done() {
+        engine.tutorialKeepCopy = false;
+        engine.tutorialEdgeLock = false;
+        startTutorialPlay();
+      },
+    });
+  }
+
+  function onTutorialWrongWord() {
+    if (!playing || engine.mode !== "tutorial" || engine.tutorialWrongWordLock) return;
+    engine.tutorialWrongWordLock = true;
+    engine.tutorialRetryHint = false;
+    engine.tutorialKeepCopy = true;
+    engine.tutorialHudOn = true;
+    engine.tutorialHunt = true;
+    engine.tutorialHudHold = false;
+    engine.tutorialTour = false;
+    engine.curtain = false;
+    engine.introLock = false;
+    engine.resetTutorialSnake();
+    engine.awaitingSteer = false;
+    engine.spawnTutorialOthers();
+    hud.classList.remove("hidden");
+    playTutorialLine("That's not the correct word. try again", {
+      above: true,
+      hold: 1600,
+      done() {
+        engine.tutorialKeepCopy = false;
+        engine.tutorialWrongWordLock = false;
+        startTutorialPlay();
+      },
+    });
+  }
+
+  function onTutorialWin() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.tutorialTour = true;
+    engine.desiredHeading = null;
+    playTutorialLine("Nice! Now eat the remaining letters to finish the word.", {
+      above: true,
+      hold: 1800,
+      done: goHome,
+    });
+  }
+
+  function beginTutorialQuote() {
+    engine.curtain = true;
+    engine.introLock = true;
+    engine.floaters = [];
+    engine.activeFloaters = [];
+    engine.tutorialStrobe = false;
+    engine.tutorialGlow = 0;
+    engine.tutorialStrobeAt = 0;
+    engine.tutorialLetterAlpha = 0;
+    engine.tutorialLetterAt = 0;
+    engine.tutorialGridAt = 0;
+    engine.tutorialMoveShown = false;
+    engine.tutorialHunt = false;
+    engine.tutorialHudHold = false;
+    engine.tutorialHudOn = false;
+    engine.tutorialRetryHint = false;
+    engine.tutorialHintReady = false;
+    engine.tutorialTour = false;
+    hud.classList.add("hidden");
+    hud.classList.remove("tutorial-hide-hint");
+    holdTutorialHudButtons();
+    resetSteerLineCopy();
+    tutorialLine.classList.add("hidden");
+    tutorialLine.classList.remove("out", "on", "above");
+    tutorialSteer.classList.add("hidden");
+    tutorialSteer.classList.remove("show");
+    tutorialCursor.classList.add("hidden");
+    tutorialCursor.classList.remove("show");
+    tutorialSkip.classList.remove("hidden");
+    audio.pauseAll();
+    audio.stopBed();
+    audio.stopLobby();
+    playTutorialLine("At first, there was a letter.", {
+      done() {
+        tutorialQuoteTimer = setTimeout(revealTutorialLetter, TUTORIAL_BEFORE_LETTER_MS);
+      },
+    });
+  }
+
+  function submitDailyLeaderboard(state) {
+    if (!state || !state.dateKey || !state.word) return;
+    const scoreValue = Math.max(0, Number(state.best) || 0);
+    if (!(scoreValue > 0) && !state.locked) return;
+    PlayerIdentity.ensure();
+    fetch(LEADERBOARD_API, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        playerId: PlayerIdentity.id,
+        name: PlayerIdentity.name,
+        dateKey: state.dateKey,
+        word: state.word,
+        score: scoreValue,
+        won: !!state.locked,
+      }),
+    }).catch(() => {});
+  }
+
   function persistDailyScore() {
     if (!playing || engine.mode !== "dailyWord" || !dailyRun) return 0;
     const won = !!engine.hasWon;
     const runScore = score.total(won, "dailyWord");
-    return DailyProgress.applyAttempt(runScore, won, dailyRun.dayIndex);
+    const delta = DailyProgress.applyAttempt(runScore, won, dailyRun.dayIndex, dailyRun.dateKey);
+    const state = DailyProgress.state;
+    if (state && (delta > 0 || won)) submitDailyLeaderboard(state);
+    return delta;
   }
 
-  function startRun(mode) {
+  function startRun(mode, opts) {
     persistDailyScore();
+    clearTutorialQuote();
     currentMode = mode;
-    if (mode === "dailyWord") {
+    const skipIntro = !!(opts && opts.skipIntro);
+    if (mode === "tutorial") {
+      dailyRun = null;
+      currentPuzzle = TUTORIAL_PUZZLE;
+    } else if (mode === "dailyWord") {
       const progress = DailyProgress.ensure();
-      dailyRun = { dayIndex: progress.dayIndex };
+      dailyRun = { dayIndex: progress.dayIndex, dateKey: progress.dateKey };
       currentPuzzle = bank.puzzleByWord(progress.word) || { word: progress.word, hints: [] };
     } else {
       dailyRun = null;
@@ -3332,11 +4344,15 @@
     }
     const { w, h } = sizeCanvas();
     engine.configure(w, h, mode, currentPuzzle);
-    if (settings.speed != null) {
+    if (mode !== "tutorial" && settings.speed != null) {
       engine.cruiseSpeed = settings.speed;
       engine.speed = settings.speed;
     }
     applyTrippyPace();
+    if (mode === "tutorial") {
+      engine.cruiseSpeed = MODE.tutorial.cruise;
+      engine.speed = MODE.tutorial.cruise;
+    }
     score.reset(engine.word.length);
     engine.onLetterSwallowed = (ok) => score.letter(ok);
     engine.onWordScored = () => {
@@ -3344,6 +4360,11 @@
     };
     engine.onLetterEaten = () => audio.playEat(engine.mode === "classic");
     engine.onFireworkBurst = () => audio.playEffect("win_fireworks");
+    engine.onTutorialHuntMiss = () => restartTutorialHunt("letter");
+    engine.onTutorialHuntHit = revealTutorialHud;
+    engine.onTutorialHuntEdge = onTutorialEdge;
+    engine.onTutorialWrongWord = onTutorialWrongWord;
+    engine.onTutorialWin = onTutorialWin;
     hintIndex = 0;
     dailySpoilerRevealed = false;
     cancelHintTimer();
@@ -3353,6 +4374,12 @@
     playing = true;
     paused = false;
     overlayOpen = false;
+    canvas.tabIndex = 0;
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch (_) {
+      canvas.focus();
+    }
     pauseBtn.classList.remove("playing");
     pauseBtn.setAttribute("aria-label", "pause");
     cancelEpitaphType();
@@ -3363,20 +4390,41 @@
     start.classList.remove("over-run");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
-    hud.classList.remove("hidden");
+    hud.classList.toggle("hidden", mode === "tutorial" && (!skipIntro || engine.introLock));
+    hud.classList.remove("tutorial-hide-hint");
     lastNow = 0;
     gridDotCrush = new Map();
     lastGridDotTime = 0;
     clearMotionTrail();
     audio.unlock();
     audio.resetEatCycle();
-    audio.playEffect("gamestart", "m4a");
-    audio.playBed();
+    if (mode === "tutorial" && !skipIntro) {
+      audio.stopBed();
+      beginTutorialQuote();
+    } else {
+      engine.curtain = false;
+      engine.introLock = false;
+      engine.tutorialStrobe = true;
+      engine.tutorialLetterAlpha = 1;
+      if (mode === "tutorial") {
+        engine.spawnTutorialOthers({ instant: true });
+        engine.tutorialHunt = true;
+        engine.tutorialHudOn = true;
+        engine.tutorialHintReady = true;
+        engine.tutorialTour = false;
+        tutorialHudButtons().forEach((btn) => btn.classList.remove("hud-wait"));
+      }
+      audio.playEffect("gamestart", "m4a");
+      audio.playBed();
+    }
     updateHud();
   }
 
   function goHome() {
     persistDailyScore();
+    clearTutorialQuote();
+    engine.curtain = false;
+    engine.introLock = false;
     dailyRun = null;
     playing = false;
     paused = false;
@@ -3391,6 +4439,7 @@
     hideDailySpoiler();
     endPointerSteer();
     hud.classList.add("hidden");
+    hud.classList.remove("tutorial-hide-hint");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
     showStartRoot();
@@ -3410,11 +4459,12 @@
     if (engine.mode === "dailyWord") {
       persistDailyScore();
       ScoreBoard.remember(engine.word && engine.word.join(""), total, engine.hasWon);
-    } else {
+    } else if (engine.mode !== "tutorial") {
       ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     }
-    fillOverScreen(engine.hasWon, total, engine.epitaph || "", true);
     overEl.classList.remove("hidden");
+    fillOverScreen(engine.hasWon, total, engine.epitaph || "", true);
+    balanceScoreGaps();
     if (engine.hasWon) {
       hud.classList.add("hidden");
       playWinFlash();
@@ -3431,7 +4481,8 @@
     const banner = didWin ? "Victory!" : "Vanquished!";
     overBanner.textContent = banner;
     overBannerSizer.textContent = banner;
-    overScore.textContent = String(total);
+    overScore.textContent = engine.mode === "tutorial" ? "" : String(total);
+    overScore.classList.toggle("hidden", engine.mode === "tutorial");
     const lines = wrapEpitaph(breakEpitaph(epitaph || ""));
     if (type) typeEpitaph(lines);
     else {
@@ -3439,6 +4490,55 @@
       paintEpitaph(epitaphSizer, lines);
       paintEpitaph(epitaphEl, lines);
     }
+    if (!overEl.classList.contains("hidden")) balanceScoreGaps();
+  }
+
+  function textInk(el) {
+    const style = getComputedStyle(el);
+    const canvas = textInk.canvas || (textInk.canvas = document.createElement("canvas"));
+    const ctx = textInk.ctx || (textInk.ctx = canvas.getContext("2d"));
+    ctx.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    const sample = el.textContent.replace(/\s+/g, " ").trim() || "H";
+    const metrics = ctx.measureText(sample);
+    const probe = document.createElement("span");
+    probe.style.cssText = "display:inline-block;width:0;height:0;vertical-align:baseline";
+    el.append(probe);
+    const base = probe.getBoundingClientRect().bottom;
+    probe.remove();
+    return {
+      top: base - metrics.actualBoundingBoxAscent,
+      bottom: base + metrics.actualBoundingBoxDescent,
+    };
+  }
+
+  function balanceScoreGaps() {
+    const body = epitaphSizer.querySelector(".epitaph-body");
+    const drop = epitaphSizer.querySelector(".epitaph-drop canvas") || epitaphSizer.querySelector(".epitaph-drop");
+    overScore.style.marginTop = "0px";
+    epitaphSlot.style.marginTop = "0px";
+    if (!body || !drop) return;
+    const banner = textInk(overBanner);
+    const score = textInk(overScore);
+    const scoreRect = overScore.getBoundingClientRect();
+    const capRect = drop.getBoundingClientRect();
+    const lineRect = [...body.getClientRects()].find((rect) => rect.width > 0);
+    const underScore = (rect) => rect && rect.width > 0 && rect.right > scoreRect.left + 8 && rect.left < scoreRect.right - 8;
+    const tops = [lineRect, capRect].filter(underScore);
+    const contentTop = (tops.length ? tops : [lineRect, capRect].filter(Boolean)).reduce(
+      (top, rect) => Math.min(top, rect.top),
+      Infinity
+    );
+    const above = score.top - banner.bottom;
+    const below = contentTop - score.bottom;
+    const capClearance = underScore(capRect) ? capRect.top - score.bottom : Infinity;
+    const minClear = 16;
+    const scoreGap = 40;
+    let target = Math.max(scoreGap, above, below);
+    if (Number.isFinite(capClearance)) target = Math.max(target, below + minClear - capClearance);
+    const lift = target - below;
+    const shift = target - above;
+    overScore.style.marginTop = `${shift}px`;
+    epitaphSlot.style.marginTop = `${lift}px`;
   }
 
   function epitaphWordCount(value) {
@@ -3478,7 +4578,7 @@
     const ctx = wrapEpitaph.ctx || (wrapEpitaph.ctx = document.createElement("canvas").getContext("2d"));
     const bodyFont = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
     ctx.font = bodyFont;
-    const maxWidth = parseFloat(getComputedStyle(epitaphSlot).maxWidth);
+    const maxWidth = epitaphSlot.clientWidth;
     if (!maxWidth) return text;
     const measureBody = (value) => ctx.measureText(value).width;
     const measureFirst = (value) => {
@@ -3565,7 +4665,7 @@
     fitEpitaphDrop(el);
   }
 
-  function measureDropInk(ch, fontFamily, fontSize) {
+  function measureDropInk(ch, fontFamily, fontSize, band) {
     const canvas = measureDropInk.canvas || (measureDropInk.canvas = document.createElement("canvas"));
     const ctx = measureDropInk.ctx || (measureDropInk.ctx = canvas.getContext("2d", { willReadFrequently: true }));
     const pad = Math.ceil(fontSize * 0.5);
@@ -3585,9 +4685,14 @@
     let minY = height;
     let maxX = 0;
     let maxY = 0;
+    const rowRights = [];
     let found = false;
+    const useBand = band && Number.isFinite(band.top) && Number.isFinite(band.bottom);
     for (let y = 0; y < height; y++) {
       const row = y * width * 4;
+      const relY = y - originY;
+      const inBand = useBand && relY >= band.top && relY <= band.bottom;
+      let rowMax = -1;
       for (let x = 0; x < width; x++) {
         if (pixels[row + x * 4 + 3] < 20) continue;
         found = true;
@@ -3595,16 +4700,66 @@
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
+        if (inBand && x > rowMax) rowMax = x;
       }
+      if (rowMax >= 0) rowRights.push(rowMax);
     }
     if (!found) return null;
+    // A thin serif or swash on a few rows should not hold the next letter away from the stroke.
+    rowRights.sort((a, b) => a - b);
+    const rank = rowRights.length ? Math.floor(0.9 * (rowRights.length - 1)) : 0;
+    const bandEdge = rowRights.length ? rowRights[rank] : maxX;
     return {
       top: minY - originY,
       height: maxY - minY + 1,
       width: maxX - minX + 1,
       left: minX - originX,
+      right: maxX - originX,
+      bandRight: bandEdge - originX,
     };
   }
+
+  function bodyLetterGap(family, fontSize) {
+    const key = `${family}|${fontSize}`;
+    if (bodyLetterGap.cache[key] != null) return bodyLetterGap.cache[key];
+    const probe = 96;
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const width = probe * 4;
+    const height = probe * 3;
+    canvas.width = width;
+    canvas.height = height;
+    ctx.font = `500 ${probe}px ${family}`;
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#000";
+    ctx.fillText("nn", probe, probe * 1.6);
+    const pixels = ctx.getImageData(0, 0, width, height).data;
+    let seen = false;
+    let gap = 0;
+    let counting = false;
+    for (let x = 0; x < width; x++) {
+      let on = false;
+      for (let y = 0; y < height; y++) {
+        if (pixels[(y * width + x) * 4 + 3] < 20) continue;
+        on = true;
+        break;
+      }
+      if (!seen) {
+        if (on) seen = true;
+        continue;
+      }
+      if (!on) {
+        counting = true;
+        gap += 1;
+        continue;
+      }
+      if (counting) break;
+    }
+    const scaled = gap > probe * 0.15 ? fontSize * 0.02 : gap * (fontSize / probe);
+    bodyLetterGap.cache[key] = scaled;
+    return scaled;
+  }
+  bodyLetterGap.cache = {};
 
   function fitEpitaphDrop(el) {
     const drop = el.querySelector(".epitaph-drop");
@@ -3612,23 +4767,33 @@
     if (!initial) return;
     drop.querySelector("canvas")?.remove();
     const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
-    const body = el.querySelector(".epitaph-body");
-    const lineRects = body ? [...body.getClientRects()].filter((rect) => rect.width > 0) : [];
-    const targetH =
-      lineRects.length >= 2 ? lineRects[1].bottom - lineRects[0].top : lineHeight * 2;
+    const targetH = lineHeight * 2;
     const family = getComputedStyle(initial).fontFamily;
     const color = getComputedStyle(el).color;
     const probe = 400;
     const ink = measureDropInk(initial.textContent, family, probe);
     if (!ink || ink.height < 1) return;
     const scale = targetH / ink.height;
-    const width = Math.max(1, Math.ceil(ink.width * scale));
+    const fontSize = parseFloat(getComputedStyle(el).fontSize);
+    const bodyFamily = getComputedStyle(el).fontFamily;
+    const alignInk = measureDropInk("Hg", bodyFamily, fontSize);
+    const bandInk = measureDropInk("fhlkgj", bodyFamily, fontSize);
+    const bodyAscent = alignInk ? -alignInk.top : fontSize * 0.75;
+    const bandTop = bandInk ? bandInk.top : -bodyAscent;
+    const bandBottom = bandInk ? bandInk.top + bandInk.height - 1 : fontSize * 0.25;
+    const banded = measureDropInk(initial.textContent, family, probe, {
+      top: bandTop / scale,
+      bottom: bandBottom / scale,
+    });
+    const fullWidth = Math.max(1, Math.ceil(ink.width * scale));
+    const edge = banded ? banded.bandRight : ink.right;
+    const layoutWidth = Math.max(1, Math.min(fullWidth, Math.ceil((edge - ink.left + 1) * scale)));
     const height = Math.max(1, Math.round(targetH));
     const dpr = window.devicePixelRatio || 1;
     const canvas = document.createElement("canvas");
-    canvas.width = Math.ceil(width * dpr);
+    canvas.width = Math.ceil(fullWidth * dpr);
     canvas.height = Math.ceil(height * dpr);
-    canvas.style.width = `${width}px`;
+    canvas.style.width = `${fullWidth}px`;
     canvas.style.height = `${height}px`;
     canvas.setAttribute("aria-hidden", "true");
     const ctx = canvas.getContext("2d");
@@ -3639,7 +4804,20 @@
     ctx.fillText(initial.textContent, -ink.left * scale, -ink.top * scale);
     initial.classList.add("sr-only");
     drop.style.height = `${height}px`;
-    drop.style.width = `${width}px`;
+    drop.style.width = `${layoutWidth}px`;
+    drop.style.overflow = "visible";
+    const belowBaseline = Math.max(0, height + ink.top * scale);
+    const aboveBaseline = height - belowBaseline;
+    drop.style.verticalAlign = `${-belowBaseline}px`;
+    drop.style.marginTop = `${-(aboveBaseline - bodyAscent)}px`;
+    const next = [...(el.querySelector(".epitaph-body")?.textContent || "")][0] || "";
+    let marginRight = 0;
+    if (/^\p{L}$/u.test(next)) {
+      const nextInk = measureDropInk(next, bodyFamily, fontSize);
+      const bearing = nextInk ? nextInk.left : 0;
+      marginRight = bodyLetterGap(bodyFamily, fontSize) - bearing;
+    }
+    drop.style.marginRight = `${marginRight}px`;
     drop.append(canvas);
   }
 
@@ -3712,6 +4890,8 @@
     const { w, h } = viewportSize();
     ctx.fillStyle = CANVAS_COLOR;
     ctx.fillRect(0, 0, w, h);
+    if (engine.curtain) return;
+    syncTutorialLetterIntro();
     if (!playing) {
       drawStartGrid(w, h);
       if (startScreen !== "score" && startScreen !== "rules-detail") {
@@ -3731,8 +4911,11 @@
       y: engine.worldCenter.y - engine.worldRadius,
       r: engine.worldRadius,
     };
-    drawGrid(cam, w, h);
-    drawWorldBounds(arena);
+    const gridScale = tutorialGridScale();
+    if (gridScale > 0.001) {
+      drawGrid(cam, w, h, gridScale);
+      drawWorldBounds(arena);
+    }
     ctx.restore();
     if (settings.trippy && playing) {
       if (!paused) updateMotionTrail(cam);
@@ -3804,9 +4987,8 @@
     return crush;
   }
 
-  function drawGrid(cam, w, h) {
+  function drawGrid(cam, w, h, grow = 1) {
     const spacing = GRID_SPACING;
-    const r = GRID_DOT_R;
     const now = performance.now() / 1000;
     const dt = lastGridDotTime ? Math.min(0.05, Math.max(0, now - lastGridDotTime)) : 1 / 60;
     lastGridDotTime = now;
@@ -3822,6 +5004,8 @@
       const offset = row % 2 ? spacing / 2 : 0;
       for (let x = startX + offset; x <= cam.x + w + spacing; x += spacing) {
         if (hypot(x - cx, y - cy) > engine.worldRadius) continue;
+        const introGrow = tutorialDotScale(x, y, grow);
+        if (introGrow < 0.001) continue;
         const key = gridDotKey(x, y);
         const target = 1 - (crush.get(key) ?? 1);
         const prev = gridDotCrush.get(key) ?? 0;
@@ -3833,7 +5017,7 @@
         if (scale < 0.001) continue;
         const spot = trippyOffset(x, y, now);
         ctx.beginPath();
-        ctx.arc(spot.x, spot.y, r * scale, 0, TAU);
+        ctx.arc(spot.x, spot.y, GRID_DOT_R * introGrow * scale, 0, TAU);
         ctx.fill();
       }
     }
@@ -4058,7 +5242,9 @@
   function heroStrobe() {
     const period = 2.2;
     const wave = (Math.sin((performance.now() / 1000) * TAU / period) + 1) * 0.5;
-    return 0.28 + wave * 0.72;
+    return engine.mode === "tutorial" && engine.introLock
+      ? 0.55 + wave * 1.15
+      : 0.28 + wave * 0.72;
   }
 
   function drawGlyphs() {
@@ -4068,23 +5254,33 @@
     engine.glyphs.forEach((glyph) => {
       ctx.save();
       ctx.translate(glyph.position.x, glyph.position.y);
-      ctx.rotate(glyph.angle);
+      ctx.rotate(
+        engine.mode === "tutorial" && glyph.isHead && (engine.introLock || engine.awaitingSteer) ? 0 : glyph.angle
+      );
       ctx.scale(glyph.scale, glyph.scale);
       ctx.font = `700 ${engine.fontSize}px ${FONT_NAME}`;
-      const glow = Math.max(glyph.glow || 0, glyph.isHead && engine.awaitingSteer ? heroStrobe() : 0);
+      const introAlpha = engine.tutorialLetterAlpha ?? 1;
+      const intro = engine.mode === "tutorial" && engine.introLock;
+      const glowMul = intro ? (engine.tutorialGlow || 0) : 1;
+      const strobeOn = glyph.isHead && engine.awaitingSteer && engine.tutorialStrobe && glowMul > 0.001;
+      const glow = Math.max(glyph.glow || 0, strobeOn ? heroStrobe() * glowMul : 0);
+      const wide = intro ? 46 : 12;
+      const tight = intro ? 18 : 5;
+      const wideAlpha = intro ? 0.62 : 0.9;
+      const tightAlpha = intro ? 0.48 : 1;
       if (glow > 0.02) {
         ctx.save();
-        ctx.globalAlpha = glyph.opacity * glow * 0.9;
-        ctx.filter = "blur(12px)";
+        ctx.globalAlpha = glyph.opacity * introAlpha * glow * wideAlpha;
+        ctx.filter = `blur(${wide}px)`;
         ctx.fillText(glyph.character, 0, 0);
         ctx.restore();
         ctx.save();
-        ctx.globalAlpha = glyph.opacity * glow;
-        ctx.filter = "blur(5px)";
+        ctx.globalAlpha = glyph.opacity * introAlpha * glow * tightAlpha;
+        ctx.filter = `blur(${tight}px)`;
         ctx.fillText(glyph.character, 0, 0);
         ctx.restore();
       }
-      ctx.globalAlpha = glyph.opacity;
+      ctx.globalAlpha = glyph.opacity * introAlpha;
       paintChromaFringe(ctx, glyph.character);
       ctx.fillText(glyph.character, 0, 0);
       ctx.restore();
@@ -4182,15 +5378,17 @@
   }
 
   function updateHud() {
+    if (engine.introLock || engine.tutorialHudHold) hud.classList.add("hidden");
     boostBtn.classList.toggle("dim", !engine.canBoost);
-    purgeBtn.classList.toggle("dim", !engine.canPurge);
+    purgeBtn.classList.toggle("dim", !(engine.mode === "tutorial" && engine.tutorialTour) && !engine.canPurge);
     hintBtn.classList.toggle("dim", engine.mode === "classic");
     hintBtn.classList.toggle("lit", engine.mode !== "classic" && !hintLine.classList.contains("hidden"));
     const isClassic = engine.mode === "classic";
     const isTimeAttack = engine.mode === "timeAttack";
+    const isTutorial = engine.mode === "tutorial";
     topMeter.classList.toggle("hidden", isClassic || isTimeAttack);
     topBar.classList.toggle("hidden", !isClassic && !isTimeAttack);
-    scoreLine.classList.toggle("hidden", isClassic || isTimeAttack);
+    scoreLine.classList.toggle("hidden", isClassic || isTimeAttack || isTutorial);
     wordBar.classList.toggle("hidden", !isTimeAttack);
     if (isClassic) {
       const goal = Math.max(engine.classicLetterQuota, 1);
@@ -4203,13 +5401,14 @@
       const filled = engine.wordsScored.length;
       wordSlots.forEach((slot, index) => slot.classList.toggle("on", index < filled));
     }
-    steerLine.classList.toggle("hidden", !engine.awaitingSteer);
+    steerLine.classList.toggle("hidden", !engine.awaitingSteer || engine.introLock || engine.mode === "tutorial");
     if (showsDailyLossSpoiler()) {
       syncDailySpoiler();
     } else if (!isClassic && !isTimeAttack) {
       hideDailySpoiler();
-      const runScore = score.total(engine.hasWon, engine.mode);
-      scoreLine.textContent = String(DailyProgress.displayedScore(runScore) | 0);
+      if (!isTutorial) {
+        scoreLine.textContent = String(DailyProgress.displayedScore(score.total(engine.hasWon, engine.mode)) | 0);
+      }
       syncDailyBoard();
     } else {
       hideDailySpoiler();
@@ -4218,22 +5417,21 @@
 
   function loop(nowMs) {
     const now = nowMs / 1000;
-    if (playing && !paused) {
+    if (playing) syncTutorialMuteEat();
+    if (playing && !paused && (!tutorialLocked() || engine.tutorialHunt)) {
       if (engine.awaitingSteer) {
         const startHeading = headingFromStartKeys() ?? headingFromPointer();
-        if (startHeading != null && !engine.hasWon && !engine.isDead) {
-          engine.awaitingSteer = false;
-          engine.desiredHeading = startHeading;
-        } else if (pointer.held && !engine.hasWon && !engine.isDead) {
-          engine.awaitingSteer = false;
-          engine.desiredHeading = engine.heading;
-        }
+        if (startHeading != null && !engine.hasWon && !engine.isDead) noteSteer(startHeading);
+        else if (pointer.held && !engine.hasWon && !engine.isDead) noteSteer(engine.heading);
       } else {
         const steer = headingFromKeys() ?? headingFromPointer();
         if (steer != null && !engine.hasWon && !engine.isDead) engine.desiredHeading = steer;
       }
       engine.advance(now);
-      if ((engine.isDead || engine.hasWon) && !overlayOpen) {
+      if (engine.isDead && engine.mode === "tutorial" && engine.onTutorialHuntEdge) {
+        engine.isDead = false;
+        engine.onTutorialHuntEdge();
+      } else if ((engine.isDead || engine.hasWon) && !overlayOpen) {
         if (engine.hasWon) {
           audio.playEffect("win");
           audio.setRate(BOOST_MUSIC_RATE);
@@ -4293,7 +5491,7 @@
   }
 
   function setPaused(next) {
-    if (!playing || overlayOpen || paused === next) return;
+    if (!playing || overlayOpen || tutorialLocked() || paused === next) return;
     paused = next;
     if (paused) endPointerSteer();
     else closePauseSubmenu();
@@ -4353,6 +5551,10 @@
 
   function toggleHint() {
     if (!playing || paused || engine.awaitingSteer || engine.mode === "classic" || engine.isDead || engine.hasWon) return;
+    if (engine.mode === "tutorial") {
+      cycleTutorialHint();
+      return;
+    }
     if (!hintLine.classList.contains("hidden")) return;
     audio.playEffect("Hint");
     if (engine.mode === "timeAttack") {
@@ -4388,17 +5590,41 @@
     }
   }
 
+  function cycleTutorialHint() {
+    if (!engine.tutorialHintReady) return;
+    const hints = engine.hints || [];
+    if (!hints.length) return;
+    audio.playEffect("Hint");
+    hintLine.textContent = hints[hintIndex % hints.length];
+    hintIndex = (hintIndex + 1) % hints.length;
+    hintLine.classList.remove("hidden");
+    beginTimedHint();
+  }
+
   function clearHint() {
     cancelHintTimer();
     hintRemaining = 0;
     hintLine.classList.add("hidden");
     if (!engine.isDead && !engine.hasWon) {
-      engine.timeScale = 1;
-      syncMusicRate();
+      if (tutorialCopyVisible()) {
+        engine.timeScale = 0.2;
+        audio.setRate(HINT_MUSIC_RATE);
+      } else {
+        engine.timeScale = 1;
+        syncMusicRate();
+      }
     }
   }
 
-  window.addEventListener("keydown", (event) => {
+  function typingInField() {
+    const el = document.activeElement;
+    if (!el) return false;
+    const tag = el.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || el.isContentEditable;
+  }
+
+  function onGameKeyDown(event) {
+    if (typingInField()) return;
     const key = event.key;
     if (
       ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " ", "Spacebar"].includes(key) ||
@@ -4408,6 +5634,7 @@
     }
     keys.add(key);
     keys.add(event.code);
+    if (key.length === 1) keys.add(key.toLowerCase());
     audio.unlock();
     if (!playing && (key === "Enter" || key === " ")) {
       startRun("dailyWord");
@@ -4417,18 +5644,25 @@
       audio.playLobby();
       return;
     }
+    const eventHeading = headingFromKeyEvent(event);
+    const canSteerNow =
+      !paused &&
+      !engine.isDead &&
+      !engine.hasWon &&
+      (engine.mode !== "tutorial" || !engine.tutorialTour) &&
+      (overlayOpen ? engine.mode === "tutorial" : true);
+    if (canSteerNow && eventHeading != null) {
+      noteSteer(eventHeading);
+    }
     if (key === "q" || key === "Q" || key === " " || key === "Spacebar" || key === "Escape") {
-      setPaused(!paused);
-      return;
+      if (!(engine.mode === "tutorial" && engine.awaitingSteer && eventHeading != null)) {
+        setPaused(!paused);
+        return;
+      }
     }
-    if (paused || overlayOpen) return;
-    if (engine.awaitingSteer) {
-      const startHeading = headingFromStartKeys();
-      if (startHeading != null) noteSteer(startHeading);
-    } else {
-      const steer = headingFromKeys();
-      if (steer != null) engine.desiredHeading = steer;
-    }
+    if (paused) return;
+    if (overlayOpen && engine.mode !== "tutorial") return;
+    if (tutorialLocked() && !(engine.mode === "tutorial" && (engine.tutorialHunt || engine.awaitingSteer))) return;
     if ((key === "z" || key === "Z") && engine.tryBoost()) audio.setRate(BOOST_MUSIC_RATE);
     if (key === "Control" && engine.tryBrake()) {
       audio.setRate(HINT_MUSIC_RATE);
@@ -4441,17 +5675,30 @@
       }
     }
     clearHintOnMove(key);
-  });
+  }
 
-  window.addEventListener("keyup", (event) => {
+  window.addEventListener("keydown", onGameKeyDown, true);
+
+  window.addEventListener(
+    "keyup",
+    (event) => {
     keys.delete(event.key);
     keys.delete(event.code);
-  });
+    },
+    true
+  );
 
-  canvas.addEventListener("pointerdown", (event) => {
+    canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
-    if (!playing || paused || overlayOpen || engine.isDead || engine.hasWon) return;
+    if (!playing || paused || engine.isDead || engine.hasWon) return;
+    if (overlayOpen && engine.mode !== "tutorial") return;
+    if (tutorialLocked() && !(engine.mode === "tutorial" && (engine.tutorialHunt || engine.awaitingSteer))) return;
     event.preventDefault();
+    try {
+      canvas.focus({ preventScroll: true });
+    } catch (_) {
+      canvas.focus();
+    }
     beginPointerSteer(event);
   });
   canvas.addEventListener("pointermove", (event) => {
@@ -4467,7 +5714,7 @@
 
   function clearHintOnMove(key) {
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"].includes(key)) {
-      if (engine.mode === "dailyWord") clearHint();
+      if (engine.isWordHunt()) clearHint();
     }
   }
 
@@ -4486,6 +5733,8 @@
   const startScreens = [...start.querySelectorAll("[data-screen]")];
   const speedSlider = document.getElementById("speed-slider");
   const speedValue = document.getElementById("speed-value");
+  const usernameInput = document.getElementById("username-input");
+  const usernameForm = document.getElementById("username-form");
   const musicToggle = document.getElementById("music-toggle");
   const sfxToggle = document.getElementById("sfx-toggle");
   const invertToggle = document.getElementById("invert-toggle");
@@ -4508,17 +5757,81 @@
     showStartScreen("root");
   }
 
+  let scoreTableSeq = 0;
+
+  function paintScoreLocal(table, youHtml, career, todayHtml) {
+    table.innerHTML = [
+      `<div class="score-row"><span>${youHtml}</span><span>${career}</span></div>`,
+      `<div class="score-section">today</div>`,
+      todayHtml,
+    ].join("");
+  }
+
+  function paintTodayRows(data) {
+    const top = data && Array.isArray(data.top) ? data.top : [];
+    const rows = [];
+    if (!top.length) {
+      rows.push(`<div class="score-row"><span>—</span><span></span></div>`);
+    } else {
+      top.forEach((entry) => {
+        const name = escapeHtml(entry.name || "—");
+        const scoreValue = Number(entry.score) || 0;
+        const rank = Number(entry.rank) || 0;
+        const mine = entry.mine ? " mine" : "";
+        rows.push(
+          `<div class="score-row${mine}"><span>${rank} ${name}</span><span>${scoreValue}</span></div>`
+        );
+      });
+    }
+    const me = data && data.you;
+    const inTop = top.some((entry) => entry.mine);
+    if (me && !inTop) {
+      rows.push(
+        `<div class="score-row mine"><span>${Number(me.rank) || "—"} ${escapeHtml(me.name || PlayerIdentity.name || "you")}</span><span>${Number(me.score) || 0}</span></div>`
+      );
+    }
+    return rows.join("");
+  }
+
   function renderScoreTable() {
     const table = document.getElementById("score-table");
+    PlayerIdentity.ensure();
     const career = ScoreBoard.career();
-    const rows = [`<div class="score-row"><span>you</span><span>${career}</span></div>`];
-    const history = ScoreBoard.load().slice(0, 8);
-    history.forEach((entry) => {
-      rows.push(
-        `<div class="score-row"><span>${entry.word || "—"}</span><span>${entry.score}</span></div>`
-      );
-    });
-    table.innerHTML = rows.join("");
+    const youHtml = escapeHtml(PlayerIdentity.name || "you");
+    paintScoreLocal(table, youHtml, career, `<div class="score-row"><span>…</span><span></span></div>`);
+    const seq = ++scoreTableSeq;
+    const dateKey = DailyClock.dateKey();
+    const playerId = PlayerIdentity.id || "";
+    fetch(
+      `${LEADERBOARD_API}?date=${encodeURIComponent(dateKey)}&playerId=${encodeURIComponent(playerId)}`
+    )
+      .then((res) => {
+        if (!res.ok) throw new Error("leaderboard");
+        return res.json();
+      })
+      .then((data) => {
+        if (seq !== scoreTableSeq || startScreen !== "score") return;
+        paintScoreLocal(table, youHtml, career, paintTodayRows(data));
+      })
+      .catch(() => {
+        if (seq !== scoreTableSeq || startScreen !== "score") return;
+        paintScoreLocal(table, youHtml, career, `<div class="score-row"><span>—</span><span></span></div>`);
+      });
+  }
+
+  function syncUsernameUI() {
+    PlayerIdentity.ensure();
+    usernameInput.value = PlayerIdentity.name || "";
+  }
+
+  function saveUsername(event) {
+    event.preventDefault();
+    audio.playClick();
+    PlayerIdentity.setName(usernameInput.value);
+    syncUsernameUI();
+    const dailyState = DailyProgress.state || DailyProgress.load();
+    if (dailyState && (dailyState.best > 0 || dailyState.locked)) submitDailyLeaderboard(dailyState);
+    showStartScreen("gameplay");
   }
 
   function syncSpeedFill() {
@@ -4568,6 +5881,19 @@
       if (["settings", "gameplay", "graphics", "audio"].includes(btn.dataset.open)) {
         syncSettingsUI();
       }
+      if (btn.dataset.open === "username") {
+        syncUsernameUI();
+        showStartScreen("username");
+        requestAnimationFrame(() => {
+          try {
+            usernameInput.focus();
+            usernameInput.select();
+          } catch (_) {
+            /* ignore if the field is gone */
+          }
+        });
+        return;
+      }
       showStartScreen(btn.dataset.open);
       return;
     }
@@ -4586,6 +5912,10 @@
     }
     if (btn.dataset.howto) {
       audio.playClick();
+      if (btn.dataset.howto === "dailyWord") {
+        startRun("tutorial");
+        return;
+      }
       howtoMode = btn.dataset.howto;
       document.getElementById("howto-copy").textContent = HOWTO[howtoMode];
       showStartScreen("howto-detail");
@@ -4602,6 +5932,8 @@
     audio.playClick();
     startRun(howtoMode);
   });
+
+  usernameForm.addEventListener("submit", saveUsername);
 
   speedSlider.addEventListener("input", () => {
     settings.speed = clamp(Number(speedSlider.value), SPEED_MIN, SPEED_MAX);
@@ -4664,6 +5996,10 @@
     if (event.key === "Enter" || event.key === " ") revealDailySpoiler(event);
   });
   dailySpoilerBtn.addEventListener("click", revealDailySpoiler);
+  tutorialSkip.addEventListener("click", () => {
+    audio.playClick();
+    goHome();
+  });
   purgeBtn.addEventListener("click", () => {
     if (engine.tryPurge()) {
       audio.playEffect("Purge");
@@ -4689,7 +6025,7 @@
   });
   document.getElementById("retry-btn").addEventListener("click", () => {
     audio.playClick();
-    startRun(currentMode);
+    startRun(currentMode, currentMode === "tutorial" ? { skipIntro: true } : undefined);
   });
   document.getElementById("over-home-btn").addEventListener("click", () => {
     audio.playClick();
@@ -4718,7 +6054,7 @@
       audio.pauseAll();
       return;
     }
-    if (playing && !paused) audio.resumeBed();
+    if (playing && !paused && !tutorialLocked()) audio.resumeBed();
     else if (!playing) audio.playLobby();
     else audio.ensureGraph();
   });
@@ -4756,16 +6092,40 @@
     cyan.setAttribute("dy", String(-dy));
   }
 
+  let dailyRolloverTimer = 0;
+
+  function onDailyRollover() {
+    if (!(playing && engine.mode === "dailyWord" && dailyRun)) {
+      DailyProgress.ensure();
+    }
+    scheduleDailyRollover();
+  }
+
+  function scheduleDailyRollover() {
+    clearTimeout(dailyRolloverTimer);
+    const wait = Math.min(DailyClock.msUntilNextMidnight(), 2147483647);
+    dailyRolloverTimer = setTimeout(onDailyRollover, wait);
+  }
+
   function boot() {
-    DailyClock.epoch();
+    if (SOUND_OFF) {
+      audio.pauseAll();
+      audio.stopBed();
+      audio.stopLobby();
+    }
+    DailyProgress.ensure();
+    PlayerIdentity.ensure();
+    scheduleDailyRollover();
     applyChroma();
     loadSettings();
     syncSettingsUI();
     showStartRoot();
     engine.measure.cache.clear();
     sizeCanvas();
-    drawIdle();
+    if (!tutorialSeen()) startRun("tutorial");
+    else drawIdle();
     requestAnimationFrame(loop);
+    window.__startRun = startRun;
   }
 
   const interReady =

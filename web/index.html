@@ -7,7 +7,7 @@
   <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
-  <link rel="stylesheet" href="game.css?v=105" />
+  <link rel="stylesheet" href="game.css?v=150" />
 </head>
 <body>
   <svg id="fx" aria-hidden="true" focusable="false">
@@ -120,7 +120,16 @@
               <input type="range" id="speed-slider" min="100" max="220" step="1" />
               <span id="speed-value"></span>
             </div>
+            <button type="button" class="text-btn" data-open="username">change username</button>
             <button type="button" class="text-btn back" data-open="settings">back</button>
+          </div>
+          <div id="start-username" class="hidden menu-slab" data-screen="username">
+            <p class="menu-title">change username</p>
+            <form id="username-form" class="username-row" autocomplete="off">
+              <input id="username-input" type="text" maxlength="24" autocomplete="off" spellcheck="false" aria-label="username" />
+              <button type="submit" class="text-btn" id="username-save">save</button>
+            </form>
+            <button type="button" class="text-btn back" data-open="gameplay">back</button>
           </div>
           <div id="start-graphics" class="hidden menu-slab" data-screen="graphics">
             <p class="menu-title">color themes</p>
@@ -248,10 +257,26 @@
         </div>
       </div>
     </div>
+    <p id="tutorial-line" class="hidden" aria-live="polite"><span>At first, there was a letter.</span></p>
+    <button type="button" id="tutorial-skip" class="text-btn hidden">skip</button>
+    <div id="tutorial-steer" class="hidden">
+      <div id="tutorial-steer-icons">
+        <div id="tutorial-keys" aria-hidden="true">
+          <span class="tutorial-key k-w"><img src="assets/WASD.svg" alt="" /></span>
+          <span class="tutorial-key k-a"><img src="assets/WASD.svg" alt="" /></span>
+          <span class="tutorial-key k-s"><img src="assets/WASD.svg" alt="" /></span>
+          <span class="tutorial-key k-d"><img src="assets/WASD.svg" alt="" /></span>
+        </div>
+        <span id="tutorial-cursor-slot">
+          <img id="tutorial-cursor" src="assets/cursor.svg?v=3" alt="" />
+        </span>
+      </div>
+    </div>
+    <p id="tutorial-steer-line">Use your mouse or WASD to<br>move the s towards n</p>
     <div id="win-flash" aria-hidden="true"></div>
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=157"></script>
+  <script src="game.js?v=226"></script>
 </body>
 </html>
