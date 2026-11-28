@@ -976,6 +976,10 @@ html.invert #tutorial-keys {
   background: color-mix(in srgb, var(--canvas) 62%, transparent);
 }
 
+#over.settings-open .over-menu {
+  display: none;
+}
+
 #over.loss-in {
   animation: over-loss-in 0.22s ease-out both;
 }
@@ -1165,6 +1169,10 @@ html.tutorial-exit #tutorial-steer-line {
 @keyframes tutorial-home-in {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.start-panel.over-run {
+  z-index: 36;
 }
 
 .start-panel.over-run .start-stack {

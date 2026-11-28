@@ -22,6 +22,7 @@
   const TUTORIAL_KEY = "snakespeare.tutorialSeen";
   const PLAYER_ID_KEY = "snakespeare.playerId";
   const PLAYER_NAME_KEY = "snakespeare.playerName";
+  const SHARE_CARD_KEY = "snakespeare.shareCard";
   const PLAYER_NAME_MAX = 24;
   const NAME_SET1 = [
     "Claybrained",
@@ -3113,11 +3114,23 @@
       this.wet = null;
       this.scoreWet = null;
       this.sources = new WeakMap();
+      this.armed = new WeakSet();
+      this.fxReady = false;
+      this.fxTimer = 0;
       this.bed = this.looping(this.url("Snakespare BG Loop", "aac"));
-      this.lobby = this.looping(this.url("lobby", "aac"));
+      this.lobby = document.getElementById("lobby-loop") || this.looping(this.url("lobby", "aac"));
+      this.lobby.loop = true;
+      this.lobby.preload = "auto";
+      this.lobby.volume = LOOP_VOLUME;
+      this.lobby.setAttribute("playsinline", "");
+      this.lobby.crossOrigin = "anonymous";
       this.ambience = this.looping(this.url("tut_ambience", "m4a"));
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      document.body.append(this.bed, this.lobby, this.ambience);
+      if (!this.lobby.isConnected) document.body.append(this.bed, this.lobby, this.ambience);
+      else document.body.append(this.bed, this.ambience);
+      this.prefetch(this.bed);
+      this.prefetch(this.ambience);
+      this.playMedia(this.lobby);
     }
 
     url(name, ext, folder) {
@@ -3135,13 +3148,32 @@
       return el;
     }
 
+    prefetch(el) {
+      const src = el.src;
+      if (!src || src.startsWith("blob:")) return;
+      fetch(src)
+        .then((res) => (res.ok ? res.blob() : Promise.reject()))
+        .then((blob) => {
+          if (!el.paused || this.armed.has(el)) return;
+          el.src = URL.createObjectURL(blob);
+          el.preload = "auto";
+        })
+        .catch(() => {});
+    }
+
+    playMedia(el) {
+      this.armed.add(el);
+      const start = () => {
+        el.play().catch(() => {});
+      };
+      start();
+      if (el.readyState < 3) el.addEventListener("canplay", start, { once: true });
+    }
+
     unlock() {
       this.ensureGraph();
       if (this.unlocked) return;
       this.unlocked = true;
-      this.bed.load();
-      this.lobby.load();
-      this.ambience.load();
     }
 
     ensureGraph() {
@@ -3154,21 +3186,25 @@
         this.connectElement(this.lobby, this.musicIn);
         this.connectElement(this.ambience, this.musicIn);
         this.applyTrippyMix(true);
+        if (this.trippy) this.ensureFxGraph();
+        else this.ensureFxGraphLater();
       }
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
       return this.ctx;
     }
 
-    buildGraph() {
-      const ctx = this.ctx;
-      this.input = ctx.createGain();
-      this.musicIn = ctx.createGain();
-      this.dry = ctx.createGain();
-      this.wet = ctx.createGain();
-      this.scoreWet = ctx.createGain();
-      this.musicIn.connect(this.input);
-      this.input.connect(this.dry);
+    ensureFxGraphLater() {
+      if (this.fxReady || this.fxTimer) return;
+      this.fxTimer = setTimeout(() => {
+        this.fxTimer = 0;
+        this.ensureFxGraph();
+      }, 0);
+    }
 
+    ensureFxGraph() {
+      if (this.fxReady || !this.ctx || !this.input || !this.wet) return;
+      this.fxReady = true;
+      const ctx = this.ctx;
       const delayL = ctx.createDelay(1.5);
       const delayR = ctx.createDelay(1.5);
       delayL.delayTime.value = 0.31;
@@ -3216,9 +3252,23 @@
       scoreDelay.connect(scoreTone);
       scoreTone.connect(this.scoreWet);
 
-      this.dry.connect(ctx.destination);
       this.wet.connect(wetShelf);
       wetShelf.connect(ctx.destination);
+      this.applyTrippyMix(true);
+    }
+
+    buildGraph() {
+      const ctx = this.ctx;
+      this.input = ctx.createGain();
+      this.musicIn = ctx.createGain();
+      this.dry = ctx.createGain();
+      this.wet = ctx.createGain();
+      this.scoreWet = ctx.createGain();
+      this.musicIn.connect(this.input);
+      this.input.connect(this.dry);
+      this.dry.connect(ctx.destination);
+      this.wet.gain.value = 0;
+      this.scoreWet.gain.value = 0;
       this.scoreWet.connect(ctx.destination);
     }
 
@@ -3274,6 +3324,7 @@
 
     setTrippy(on) {
       this.trippy = !!on;
+      if (this.ctx && this.trippy) this.ensureFxGraph();
       if (this.ctx) this.applyTrippyMix(false);
     }
 
@@ -3292,18 +3343,18 @@
       this.stopLobby();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       this.bed.currentTime = 0;
       this.bed.volume = LOOP_VOLUME;
       this.setRate(1);
-      this.bed.play().catch(() => {});
+      this.playMedia(this.bed);
     }
 
     resumeBed() {
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       this.bed.volume = LOOP_VOLUME;
-      if (this.bed.paused) this.bed.play().catch(() => {});
+      if (this.bed.paused) this.playMedia(this.bed);
     }
 
     pauseBed() {
@@ -3320,9 +3371,9 @@
       this.stopBed();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       this.lobby.volume = LOOP_VOLUME;
-      if (this.lobby.paused) this.lobby.play().catch(() => {});
+      if (this.lobby.paused) this.playMedia(this.lobby);
     }
 
     stopLobby() {
@@ -3340,9 +3391,9 @@
       this.stopLobby();
       this.stopBed();
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      if (this.ambience.paused) this.ambience.play().catch(() => {});
+      if (this.ambience.paused) this.playMedia(this.ambience);
     }
 
     stopAmbience() {
@@ -3352,9 +3403,9 @@
 
     resumeAmbience() {
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      if (this.ambience.paused) this.ambience.play().catch(() => {});
+      if (this.ambience.paused) this.playMedia(this.ambience);
     }
 
     playEffect(name, ext = "aac") {
@@ -3863,6 +3914,7 @@
     root.dataset.theme = key;
     if (!settings.trippy) clearMotionTrail();
     audio.setTrippy(!!settings.trippy);
+    refreshEpitaphDrops();
   }
 
   function persistSettings() {
@@ -3883,6 +3935,8 @@
     applyAppearance();
     audio.musicEnabled = settings.music !== false;
     audio.sfxEnabled = settings.sfx !== false;
+    if (!audio.musicEnabled) audio.pauseAll();
+    else if (!playing) audio.playLobby();
   }
 
   function isHeld(...names) {
@@ -4738,6 +4792,7 @@
     start.classList.remove("over-run");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
+    overEl.classList.remove("settings-open");
     closeShareChoices();
     hud.classList.toggle("hidden", mode === "tutorial" && (!skipIntro || engine.introLock));
     hud.classList.remove("tutorial-hide-hint");
@@ -4787,7 +4842,7 @@
     pauseBtn.setAttribute("aria-label", "pause");
     cancelEpitaphType();
     cancelWinFlash();
-    overEl.classList.remove("win", "tutorial-finish");
+    overEl.classList.remove("win", "tutorial-finish", "settings-open");
     endLossFade();
     cancelHintTimer();
     hintLine.classList.add("hidden");
@@ -4818,7 +4873,7 @@
     } else if (engine.mode !== "tutorial") {
       ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     }
-    overEl.classList.remove("hidden");
+    overEl.classList.remove("hidden", "settings-open");
     if (engine.hasWon) endLossFade();
     else beginLossFade();
     closeShareChoices();
@@ -4871,6 +4926,7 @@
   }
 
   const SHARE_SIZE = 1080;
+  const SHARE_FRAME_INSET = Math.round(SHARE_SIZE * 0.032);
   const SHARE_SITE = "https://www.snakespeare.xyz/";
   const SHARE_TAUNTS = [
     "Bethink thou canst doth better?",
@@ -4884,8 +4940,48 @@
     "Most would fare no better. Perhaps thou art most.",
   ];
   const SHARE_SCORE_DIGITS = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
+  const SHARE_FRAME_SRC = "assets/frame.svg";
   let sharingResult = false;
   let shareImagePromise = null;
+  let shareFrameSvg = null;
+  let shareFrameLoad = null;
+
+  function loadShareFrameSvg() {
+    if (shareFrameLoad) return shareFrameLoad;
+    shareFrameLoad = fetch(SHARE_FRAME_SRC)
+      .then((res) => (res.ok ? res.text() : Promise.reject()))
+      .then((text) => {
+        shareFrameSvg = text;
+        return text;
+      })
+      .catch(() => {
+        shareFrameSvg = "";
+        return "";
+      });
+    return shareFrameLoad;
+  }
+
+  function shareFrameImage() {
+    return loadShareFrameSvg().then((text) => {
+      if (!text) return null;
+      const colored = text.replace(/fill="white"/gi, `fill="${INK}"`);
+      const url = URL.createObjectURL(new Blob([colored], { type: "image/svg+xml" }));
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          resolve(img);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          resolve(null);
+        };
+        img.src = url;
+      });
+    });
+  }
+
+  loadShareFrameSvg();
   const overActions = document.getElementById("over-actions");
   const shareActions = document.getElementById("share-actions");
   const shareSocials = document.getElementById("share-socials");
@@ -5217,7 +5313,7 @@
     for (const child of node.childNodes) drawExactTree(ctx, child, view, force);
   }
 
-  function drawResultShareCard(ctx) {
+  function drawResultShareCard(ctx, frame) {
     const view = shareView();
     const srcW = canvas.width;
     const srcH = canvas.height;
@@ -5251,6 +5347,10 @@
       drawExactTree(ctx, copy, view);
       ctx.restore();
     }
+    if (frame) {
+      const side = SHARE_SIZE - SHARE_FRAME_INSET * 2;
+      ctx.drawImage(frame, SHARE_FRAME_INSET, SHARE_FRAME_INSET, side, side);
+    }
     drawShareCardCredit(ctx);
   }
 
@@ -5272,7 +5372,7 @@
   function drawShareCardCredit(ctx) {
     const label = `snakespeare.${shareModeLabel()}.${shareStampDate()}`;
     const size = Math.round(SHARE_SIZE * 0.022);
-    const pad = Math.round(SHARE_SIZE * 0.028);
+    const pad = SHARE_FRAME_INSET + Math.round(SHARE_SIZE * 0.022);
     ctx.save();
     ctx.font = `400 ${size}px ${FONT_NAME}`;
     ctx.fillStyle = inkAlpha(0.25);
@@ -5283,9 +5383,9 @@
   }
 
   function renderResultShareBlob() {
-    const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-    return ready.then(
-      () =>
+    const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return Promise.all([fonts, shareFrameImage()]).then(
+      ([, frame]) =>
         new Promise((resolve, reject) => {
           const out = document.createElement("canvas");
           out.width = SHARE_SIZE;
@@ -5295,7 +5395,7 @@
             reject(new Error("share image failed"));
             return;
           }
-          drawResultShareCard(g);
+          drawResultShareCard(g, frame);
           out.toBlob((blob) => {
             if (blob) resolve(blob);
             else reject(new Error("share image failed"));
@@ -5315,6 +5415,23 @@
     return typeof navigator.share === "function" && isMobileShareDevice();
   }
 
+  function nextShareCardIndex() {
+    let n = 0;
+    try {
+      n = parseInt(localStorage.getItem(SHARE_CARD_KEY) || "0", 10);
+    } catch (_) {
+      n = 0;
+    }
+    if (!Number.isFinite(n) || n < 0) n = 0;
+    n += 1;
+    try {
+      localStorage.setItem(SHARE_CARD_KEY, String(n));
+    } catch (_) {
+      /* keep going with this session's number */
+    }
+    return n;
+  }
+
   function shareResultFileName() {
     PlayerIdentity.ensure();
     const safe =
@@ -5324,7 +5441,7 @@
         .replace(/-+/g, "-")
         .replace(/^\.+/, "")
         .slice(0, PLAYER_NAME_MAX) || "player";
-    return `${safe}-${shareStampDate()}.png`;
+    return `${safe}-${nextShareCardIndex()}.png`;
   }
 
   async function shareResultViaWebShare(caption) {
@@ -5749,6 +5866,11 @@
     }
     drop.style.marginRight = `${marginRight}px`;
     drop.append(canvas);
+  }
+
+  function refreshEpitaphDrops() {
+    fitEpitaphDrop(epitaphSizer);
+    fitEpitaphDrop(epitaphEl);
   }
 
   function typeEpitaph(text) {
@@ -6404,7 +6526,8 @@
   function openOverSettings() {
     syncSettingsUI();
     showStartScreen("settings");
-    overEl.classList.add("hidden");
+    overEl.classList.add("settings-open");
+    overEl.classList.remove("hidden");
     endLossFade();
     closeShareChoices();
     start.classList.add("over-run");
@@ -6415,6 +6538,7 @@
     start.classList.add("hidden");
     start.classList.remove("over-run");
     showStartRoot();
+    overEl.classList.remove("settings-open");
     overEl.classList.remove("hidden");
   }
 
@@ -7046,11 +7170,11 @@
     persistDailyScore();
   });
 
-  window.addEventListener("pointerdown", () => {
+  window.addEventListener("pointerdown", (event) => {
     audio.unlock();
-    requestAnimationFrame(() => {
-      if (!playing) audio.playLobby();
-    });
+    if (playing) return;
+    const startsGame = event.target.closest("[data-mode], #howto-start");
+    if (!startsGame) audio.playLobby();
   }, { once: true });
 
   document.addEventListener("visibilitychange", () => {
@@ -7132,7 +7256,10 @@
     engine.measure.cache.clear();
     sizeCanvas();
     if (!tutorialSeen()) startRun("tutorial");
-    else drawIdle();
+    else {
+      drawIdle();
+      audio.playLobby();
+    }
     requestAnimationFrame(loop);
     window.__startRun = startRun;
   }
