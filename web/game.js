@@ -17,6 +17,8 @@
     fire: { canvas: "#FA0107", ink: "#FFF100" },
   };
   const SETTINGS_KEY = "snakespeare.settings";
+  const SETTINGS_REV_KEY = "snakespeare.settingsRev";
+  const SETTINGS_REV = 1;
   const SCORES_KEY = "snakespeare.scores";
   const CAREER_KEY = "snakespeare.careerScore";
   const TUTORIAL_KEY = "snakespeare.tutorialSeen";
@@ -3786,7 +3788,7 @@
   window.__titleMarquee = titleMarquee;
   const score = new Score();
   const audio = new GameAudio();
-  const settings = { music: true, sfx: true, invert: false, chroma: true, trippy: false, speed: null, theme: "bw" };
+  const settings = { music: true, sfx: true, invert: false, chroma: false, trippy: false, speed: null, theme: "bw" };
   let startScreen = "root";
   let howtoMode = "dailyWord";
 
@@ -3926,9 +3928,18 @@
       const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "null");
       if (saved && typeof saved === "object") Object.assign(settings, saved);
       if (!THEMES[settings.theme]) settings.theme = "bw";
-      if (typeof settings.chroma !== "boolean") settings.chroma = true;
+      const rev = Number(localStorage.getItem(SETTINGS_REV_KEY) || 0);
+      if (!(rev >= SETTINGS_REV)) {
+        settings.invert = false;
+        settings.chroma = false;
+        settings.trippy = false;
+        settings.theme = "bw";
+        localStorage.setItem(SETTINGS_REV_KEY, String(SETTINGS_REV));
+      }
+      if (typeof settings.chroma !== "boolean") settings.chroma = false;
       settings.trippy = !!settings.trippy;
       delete settings.noise;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     } catch (_) {
       /* keep defaults */
     }
