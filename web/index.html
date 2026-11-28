@@ -8,10 +8,10 @@
   <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="assets/audio/lobby.aac" as="audio" />
-  <link rel="stylesheet" href="game.css?v=161" />
+  <link rel="stylesheet" href="game.css?v=162" />
 </head>
 <body>
-  <audio id="lobby-loop" loop preload="auto" playsinline src="assets/audio/lobby.aac"></audio>
+  <audio id="lobby-loop" loop preload="auto" playsinline muted src="assets/audio/lobby.aac"></audio>
   <svg id="fx" aria-hidden="true" focusable="false">
     <defs>
       <filter id="chroma" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
@@ -252,8 +252,8 @@
         </p>
         <p id="over-score" class="over-score"></p>
         <div class="epitaph-slot">
-          <p id="epitaph-sizer" aria-hidden="true"></p>
-          <p id="epitaph"></p>
+          <p id="epitaph-sizer" class="epitaph-sizer" aria-hidden="true"></p>
+          <p id="epitaph" class="epitaph"></p>
         </div>
         <div class="over-menu">
           <div id="over-actions">
@@ -299,6 +299,6 @@
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=277"></script>
+  <script src="game.js?v=279"></script>
 </body>
 </html>

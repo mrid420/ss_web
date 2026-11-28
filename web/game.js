@@ -3133,14 +3133,30 @@
       this.lobby = document.getElementById("lobby-loop") || this.looping(this.url("lobby", "aac"));
       this.lobby.loop = true;
       this.lobby.preload = "auto";
-      this.lobby.volume = LOOP_VOLUME;
+      this.lobby.muted = true;
+      this.lobby.volume = 0;
       this.lobby.setAttribute("playsinline", "");
+      this.lobby.setAttribute("webkit-playsinline", "");
       this.lobby.crossOrigin = "anonymous";
       this.ambience = this.looping(this.url("tut_ambience", "m4a"));
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
       if (!this.lobby.isConnected) document.body.append(this.bed, this.lobby, this.ambience);
       else document.body.append(this.bed, this.ambience);
+      this.clickPlayers = this.clickClips.map((clip) => {
+        const el = new Audio(this.url(clip.name, clip.ext, "menu_sfx"));
+        el.preload = "auto";
+        el.setAttribute("playsinline", "");
+        el.crossOrigin = "anonymous";
+        try {
+          el.load();
+        } catch (_) {
+          /* prefetch below */
+        }
+        this.prefetch(el);
+        return el;
+      });
       this.prefetch(this.bed);
+      this.prefetch(this.lobby);
       this.prefetch(this.ambience);
       this.playMedia(this.lobby);
     }
@@ -3195,10 +3211,10 @@
       }
     }
 
-    unlock() {
+    unlock(opts) {
       this.unlocked = true;
-      this.ensureGraph();
       this.flushBlocked();
+      if (!(opts && opts.deferGraph)) this.ensureGraph();
     }
 
     ensureGraph() {
@@ -3208,8 +3224,6 @@
         this.ctx = new AudioCtx();
         this.buildGraph();
         this.connectElement(this.bed, this.musicIn);
-        this.connectElement(this.lobby, this.musicIn);
-        this.connectElement(this.ambience, this.musicIn);
         this.applyTrippyMix(true);
         if (this.trippy) this.ensureFxGraph();
         else this.ensureFxGraphLater();
@@ -3511,13 +3525,22 @@
       this.bed.playbackRate = 1;
     }
 
+    hearLobby() {
+      this.lobby.muted = false;
+      this.lobby.removeAttribute("muted");
+      this.lobby.volume = LOOP_VOLUME;
+    }
+
     playLobby() {
       this.stopBed();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
-      if (this.unlocked) this.ensureGraph();
-      this.lobby.volume = LOOP_VOLUME;
-      if (this.lobby.paused) this.playMedia(this.lobby);
+      if (this.unlocked) this.hearLobby();
+      else {
+        this.lobby.muted = true;
+        this.lobby.volume = 0;
+      }
+      this.playMedia(this.lobby);
     }
 
     stopLobby() {
@@ -3588,9 +3611,25 @@
     }
 
     playClick() {
+      if (SOUND_OFF || !this.sfxEnabled) return;
+      if (!this.clickPlayers || !this.clickPlayers.length) {
+        this.playClip(this.url("Hiss", "aac", "menu_sfx"));
+        return;
+      }
       if (!this.clickBag.length) this.clickBag = this.shuffleBag(this.clickClips, this.lastClick);
       this.lastClick = this.clickBag.pop();
-      this.playClip(this.url(this.lastClick.name, this.lastClick.ext, "menu_sfx"));
+      const index = Math.max(
+        0,
+        this.clickClips.findIndex((clip) => clip.name === this.lastClick.name)
+      );
+      const el = this.clickPlayers[index] || this.clickPlayers[0];
+      try {
+        el.currentTime = 0;
+      } catch (_) {
+        /* iOS may block seek until loaded */
+      }
+      const start = el.play();
+      if (start && typeof start.catch === "function") start.catch(() => {});
     }
 
     resetEatCycle() {
@@ -3609,12 +3648,14 @@
 
     playClip(src) {
       if (SOUND_OFF || !this.sfxEnabled) return;
-      if (this.unlocked) this.ensureGraph();
       const sfx = new Audio(src);
       sfx.preload = "auto";
       sfx.setAttribute("playsinline", "");
       sfx.crossOrigin = "anonymous";
-      if (this.ctx && this.input) this.connectElement(sfx);
+      if (this.trippy && this.unlocked) {
+        this.ensureGraph();
+        if (this.ctx && this.input) this.connectElement(sfx);
+      }
       sfx.play().catch(() => {});
       sfx.addEventListener("ended", () => {
         const source = this.sources.get(sfx);
@@ -5328,7 +5369,10 @@
     }
     stage.replaceChildren(copy);
     const sizer = copy.querySelector(".epitaph-slot > p");
-    if (sizer) paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
+    if (sizer) {
+      sizer.classList.add("epitaph-sizer");
+      paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
+    }
     void stage.offsetWidth;
     balanceShareGaps(copy);
     return copy;
@@ -5512,12 +5556,13 @@
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.classList.contains("over-menu")) return;
     if (node.classList.contains("over-banner-sizer")) return;
-    if (!force && node.id === "epitaph-sizer") {
+    if (!force && (node.id === "epitaph-sizer" || node.classList.contains("epitaph-sizer"))) {
       drawExactTree(ctx, node, view, true);
       return;
     }
-    if (node.id === "epitaph") return;
-    if (node.classList.contains("sr-only") || node.classList.contains("epitaph-initial")) return;
+    if (node.id === "epitaph" || node.classList.contains("epitaph")) return;
+    if (node.classList.contains("sr-only")) return;
+    if (node.classList.contains("epitaph-initial") && node.parentElement?.querySelector("canvas")) return;
     const style = getComputedStyle(node);
     if (style.display === "none") return;
     if (!force && style.visibility === "hidden") return;
@@ -6045,7 +6090,10 @@
     const initial = drop?.querySelector(".epitaph-initial");
     if (!initial) return;
     drop.querySelector("canvas")?.remove();
-    const lineHeight = parseFloat(getComputedStyle(el).lineHeight);
+    const style = getComputedStyle(el);
+    const fontSize = parseFloat(style.fontSize) || 36;
+    const rawLine = parseFloat(style.lineHeight);
+    const lineHeight = Number.isFinite(rawLine) ? rawLine : fontSize * 1.25;
     const targetH = lineHeight * 2;
     const family = getComputedStyle(initial).fontFamily;
     const color = getComputedStyle(el).color;
@@ -6053,8 +6101,7 @@
     const ink = measureDropInk(initial.textContent, family, probe);
     if (!ink || ink.height < 1) return;
     const scale = targetH / ink.height;
-    const fontSize = parseFloat(getComputedStyle(el).fontSize);
-    const bodyFamily = getComputedStyle(el).fontFamily;
+    const bodyFamily = style.fontFamily;
     const alignInk = measureDropInk("Hg", bodyFamily, fontSize);
     const bandInk = measureDropInk("fhlkgj", bodyFamily, fontSize);
     const bodyAscent = alignInk ? -alignInk.top : fontSize * 0.75;
@@ -7412,19 +7459,21 @@
   });
 
   function resumeGameAudio() {
-    audio.unlock();
     if (!playing) {
+      audio.unlock({ deferGraph: true });
       audio.playLobby();
+      audio.ensureGraph();
       return;
     }
+    audio.unlock();
     if (paused) return;
     audio.stopLobby();
     if (engine.mode === "tutorial" && !engine.tutorialBed) audio.resumeAmbience();
     else audio.resumeBed();
   }
 
-  window.addEventListener("pointerdown", () => {
-    resumeGameAudio();
+  ["pointerdown", "touchstart", "touchend", "click"].forEach((type) => {
+    window.addEventListener(type, resumeGameAudio, { passive: true });
   });
 
   document.addEventListener("visibilitychange", () => {
