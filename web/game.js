@@ -3117,8 +3117,18 @@
       this.scoreWet = null;
       this.sources = new WeakMap();
       this.armed = new WeakSet();
+      this.blocked = new Set();
       this.fxReady = false;
       this.fxTimer = 0;
+      this.musicRate = 1;
+      this.bedBuffer = null;
+      this.bedDecode = null;
+      this.bedSource = null;
+      this.bedGain = null;
+      this.bedOffset = 0;
+      this.bedStartAt = 0;
+      this.bedWanted = false;
+      this.bedToken = 0;
       this.bed = this.looping(this.url("Snakespare BG Loop", "aac"));
       this.lobby = document.getElementById("lobby-loop") || this.looping(this.url("lobby", "aac"));
       this.lobby.loop = true;
@@ -3166,16 +3176,29 @@
     playMedia(el) {
       this.armed.add(el);
       const start = () => {
-        el.play().catch(() => {});
+        if (!this.armed.has(el)) return;
+        const play = el.play();
+        if (play && typeof play.then === "function") {
+          play.then(() => this.blocked.delete(el)).catch(() => this.blocked.add(el));
+        }
       };
       start();
       if (el.readyState < 3) el.addEventListener("canplay", start, { once: true });
     }
 
+    flushBlocked() {
+      for (const el of [...this.blocked]) {
+        const play = el.play();
+        if (play && typeof play.then === "function") {
+          play.then(() => this.blocked.delete(el)).catch(() => {});
+        }
+      }
+    }
+
     unlock() {
-      this.ensureGraph();
-      if (this.unlocked) return;
       this.unlocked = true;
+      this.ensureGraph();
+      this.flushBlocked();
     }
 
     ensureGraph() {
@@ -3332,6 +3355,19 @@
 
     setRate(rate) {
       const clamped = Math.min(Math.max(rate, 0.5), 2);
+      if (clamped === this.musicRate) return;
+      if (this.bedSource && this.ctx) {
+        this.bedOffset = this.currentBedOffset();
+        this.bedStartAt = this.ctx.currentTime;
+        this.musicRate = clamped;
+        const now = this.ctx.currentTime;
+        this.bedSource.playbackRate.cancelScheduledValues(now);
+        this.bedSource.playbackRate.setValueAtTime(this.bedSource.playbackRate.value, now);
+        this.bedSource.playbackRate.setTargetAtTime(clamped, now, 0.045);
+        return;
+      }
+      this.musicRate = clamped;
+      if (this.bed.playbackRate === clamped) return;
       this.bed.playbackRate = clamped;
       try {
         this.bed.preservesPitch = false;
@@ -3341,32 +3377,138 @@
       this.bed.webkitPreservesPitch = false;
     }
 
+    ensureBedBuffer() {
+      if (this.bedBuffer) return Promise.resolve(this.bedBuffer);
+      if (!this.unlocked) return Promise.resolve(null);
+      if (this.bedDecode) return this.bedDecode;
+      const src = this.bed.src;
+      const ctx = this.ensureGraph();
+      if (!src || !ctx) return Promise.resolve(null);
+      this.bedDecode = fetch(src)
+        .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject()))
+        .then((raw) => ctx.decodeAudioData(raw.slice(0)))
+        .then((buf) => {
+          this.bedBuffer = buf;
+          return buf;
+        })
+        .catch(() => {
+          this.bedDecode = null;
+          return null;
+        });
+      return this.bedDecode;
+    }
+
+    currentBedOffset() {
+      if (!this.bedBuffer || !this.bedSource || !this.ctx) return this.bedOffset;
+      const elapsed = (this.ctx.currentTime - this.bedStartAt) * this.musicRate;
+      const dur = this.bedBuffer.duration;
+      if (!(dur > 0)) return 0;
+      return ((this.bedOffset + elapsed) % dur + dur) % dur;
+    }
+
+    stopBedSource() {
+      if (this.bedSource) {
+        try {
+          this.bedSource.onended = null;
+          this.bedSource.stop();
+        } catch (_) {
+          /* already stopped */
+        }
+        try {
+          this.bedSource.disconnect();
+        } catch (_) {
+          /* already disconnected */
+        }
+        this.bedSource = null;
+      }
+    }
+
+    startBedSource() {
+      if (!this.ctx || !this.bedBuffer || !this.bedWanted) return;
+      this.stopBedSource();
+      if (!this.bedGain) {
+        this.bedGain = this.ctx.createGain();
+        this.bedGain.gain.value = LOOP_VOLUME;
+        this.bedGain.connect(this.musicIn);
+      }
+      this.bedGain.gain.value = LOOP_VOLUME;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.bedBuffer;
+      src.loop = true;
+      src.playbackRate.value = this.musicRate;
+      src.connect(this.bedGain);
+      const dur = this.bedBuffer.duration;
+      const offset = dur > 0 ? ((this.bedOffset % dur) + dur) % dur : 0;
+      src.start(0, offset);
+      this.bedStartAt = this.ctx.currentTime;
+      this.bedSource = src;
+    }
+
     playBed() {
       this.stopLobby();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
+      this.bedWanted = true;
+      const token = ++this.bedToken;
+      this.bedOffset = 0;
+      this.musicRate = 1;
       if (this.unlocked) this.ensureGraph();
+      if (this.bedBuffer) {
+        this.bed.pause();
+        this.startBedSource();
+        return;
+      }
       this.bed.currentTime = 0;
       this.bed.volume = LOOP_VOLUME;
-      this.setRate(1);
+      this.bed.playbackRate = 1;
+      try {
+        this.bed.preservesPitch = false;
+      } catch (_) {
+        /* Safari uses webkitPreservesPitch; pitch-shift is best-effort. */
+      }
+      this.bed.webkitPreservesPitch = false;
       this.playMedia(this.bed);
+      this.ensureBedBuffer().then((buf) => {
+        if (token !== this.bedToken || !this.bedWanted || !buf) return;
+        this.bedOffset = this.bed.currentTime || 0;
+        this.bed.pause();
+        this.startBedSource();
+      });
     }
 
     resumeBed() {
       if (SOUND_OFF || !this.musicEnabled) return;
+      this.bedWanted = true;
       if (this.unlocked) this.ensureGraph();
+      if (this.bedBuffer) {
+        if (!this.bedSource) this.startBedSource();
+        return;
+      }
       this.bed.volume = LOOP_VOLUME;
       if (this.bed.paused) this.playMedia(this.bed);
     }
 
     pauseBed() {
+      this.armed.delete(this.bed);
+      this.blocked.delete(this.bed);
+      if (this.bedSource) {
+        this.bedOffset = this.currentBedOffset();
+        this.stopBedSource();
+      }
       this.bed.pause();
     }
 
     stopBed() {
+      this.armed.delete(this.bed);
+      this.blocked.delete(this.bed);
+      this.bedWanted = false;
+      this.bedToken += 1;
+      this.bedOffset = 0;
+      this.musicRate = 1;
+      this.stopBedSource();
       this.bed.pause();
       this.bed.currentTime = 0;
-      this.setRate(1);
+      this.bed.playbackRate = 1;
     }
 
     playLobby() {
@@ -3379,12 +3521,18 @@
     }
 
     stopLobby() {
+      this.armed.delete(this.lobby);
+      this.blocked.delete(this.lobby);
       this.lobby.pause();
       this.lobby.currentTime = 0;
     }
 
     pauseAll() {
-      this.bed.pause();
+      this.armed.delete(this.lobby);
+      this.armed.delete(this.ambience);
+      this.blocked.delete(this.lobby);
+      this.blocked.delete(this.ambience);
+      this.pauseBed();
       this.lobby.pause();
       this.ambience.pause();
     }
@@ -3399,6 +3547,8 @@
     }
 
     stopAmbience() {
+      this.armed.delete(this.ambience);
+      this.blocked.delete(this.ambience);
       this.ambience.pause();
       this.ambience.currentTime = 0;
     }
@@ -3459,7 +3609,7 @@
 
     playClip(src) {
       if (SOUND_OFF || !this.sfxEnabled) return;
-      this.ensureGraph();
+      if (this.unlocked) this.ensureGraph();
       const sfx = new Audio(src);
       sfx.preload = "auto";
       sfx.setAttribute("playsinline", "");
@@ -3794,6 +3944,7 @@
 
   const canvas = document.getElementById("playfield");
   const ctx = canvas.getContext("2d");
+  let paint = ctx;
   const hud = document.getElementById("hud");
   const start = document.getElementById("start");
   const pauseEl = document.getElementById("pause");
@@ -4811,12 +4962,12 @@
     gridDotCrush = new Map();
     lastGridDotTime = 0;
     clearMotionTrail();
-    audio.unlock();
     audio.resetEatCycle();
     if (mode === "tutorial" && !skipIntro) {
       audio.stopBed();
       beginTutorialQuote();
     } else {
+      audio.unlock();
       engine.curtain = false;
       engine.introLock = false;
       engine.tutorialStrobe = true;
@@ -5147,15 +5298,68 @@
   }
 
   function shareView() {
-    const css = viewportSize();
-    const side = Math.max(1, Math.min(css.w, css.h));
+    const stage = document.getElementById("share-stage");
+    const rect = stage.getBoundingClientRect();
+    const side = Math.max(1, rect.width || SHARE_SIZE);
     return {
-      css,
-      x: (css.w - side) / 2,
-      y: (css.h - side) / 2,
+      css: { w: side, h: Math.max(1, rect.height || SHARE_SIZE) },
+      x: rect.left,
+      y: rect.top,
       side,
       scale: SHARE_SIZE / side,
     };
+  }
+
+  function fillShareStage() {
+    const stage = document.getElementById("share-stage");
+    const live = overEl.querySelector(".over-copy");
+    const copy = live.cloneNode(true);
+    copy.querySelector(".over-menu")?.remove();
+    copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
+    const slot = copy.querySelector(".epitaph-slot");
+    if (slot) {
+      const paras = [...slot.querySelectorAll(":scope > p")];
+      paras.slice(1).forEach((el) => el.remove());
+      const sizer = paras[0];
+      if (sizer) {
+        sizer.style.visibility = "visible";
+        sizer.style.position = "relative";
+      }
+    }
+    stage.replaceChildren(copy);
+    const sizer = copy.querySelector(".epitaph-slot > p");
+    if (sizer) paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
+    void stage.offsetWidth;
+    balanceShareGaps(copy);
+    return copy;
+  }
+
+  function clearShareStage() {
+    const stage = document.getElementById("share-stage");
+    if (stage) stage.replaceChildren();
+  }
+
+  function drawShareWorld(out) {
+    const prevPaint = paint;
+    const prevView = { w: engine.viewport.w, h: engine.viewport.h };
+    const prevCam = { x: engine.camera.x, y: engine.camera.y };
+    const prevCrush = gridDotCrush;
+    const prevDotTime = lastGridDotTime;
+    const cx = prevCam.x + prevView.w / 2;
+    const cy = prevCam.y + prevView.h / 2;
+    engine.viewport = { w: SHARE_SIZE, h: SHARE_SIZE };
+    engine.camera = { x: cx - SHARE_SIZE / 2, y: cy - SHARE_SIZE / 2 };
+    paint = out;
+    out.setTransform(1, 0, 0, 1, 0, 0);
+    try {
+      drawPlayfield(SHARE_SIZE, SHARE_SIZE, { share: true });
+    } finally {
+      paint = prevPaint;
+      engine.viewport = prevView;
+      engine.camera = prevCam;
+      gridDotCrush = prevCrush;
+      lastGridDotTime = prevDotTime;
+    }
   }
 
   function shareMeasure() {
@@ -5270,7 +5474,7 @@
     );
   }
 
-  function shareCopyBounds() {
+  function shareCopyBounds(root) {
     const rects = [];
     const add = (el) => {
       if (!el || el.classList.contains("hidden")) return;
@@ -5283,9 +5487,9 @@
         if (canvasRect.width > 0 || canvasRect.height > 0) rects.push(canvasRect);
       });
     };
-    add(overBanner);
-    add(overScore);
-    add(epitaphSizer);
+    add(root.querySelector(".over-banner"));
+    add(root.querySelector(".over-score"));
+    add(root.querySelector(".epitaph-slot > p"));
     if (!rects.length) return null;
     let left = Infinity;
     let top = Infinity;
@@ -5324,45 +5528,29 @@
     for (const child of node.childNodes) drawExactTree(ctx, child, view, force);
   }
 
-  function drawResultShareCard(ctx, frame) {
+  function drawResultShareCard(out, frame) {
+    drawShareWorld(out);
+    out.fillStyle = `rgba(${hexToRgb(CANVAS_COLOR)},0.62)`;
+    out.fillRect(0, 0, SHARE_SIZE, SHARE_SIZE);
+    const copy = fillShareStage();
     const view = shareView();
-    const srcW = canvas.width;
-    const srcH = canvas.height;
-    if (srcW && srcH && view.css.w && view.css.h) {
-      ctx.drawImage(
-        canvas,
-        (view.x / view.css.w) * srcW,
-        (view.y / view.css.h) * srcH,
-        (view.side / view.css.w) * srcW,
-        (view.side / view.css.h) * srcH,
-        0,
-        0,
-        SHARE_SIZE,
-        SHARE_SIZE
-      );
-    } else {
-      ctx.fillStyle = CANVAS_COLOR;
-      ctx.fillRect(0, 0, SHARE_SIZE, SHARE_SIZE);
-    }
-    ctx.fillStyle = `rgba(${hexToRgb(CANVAS_COLOR)},0.62)`;
-    ctx.fillRect(0, 0, SHARE_SIZE, SHARE_SIZE);
-    const copy = overEl.querySelector(".over-copy");
     if (copy) {
-      const box = shareCopyBounds();
-      ctx.save();
+      const box = shareCopyBounds(copy);
+      out.save();
       if (box) {
         const cx = ((box.left + box.right) / 2 - view.x) * view.scale;
         const cy = ((box.top + box.bottom) / 2 - view.y) * view.scale;
-        ctx.translate(SHARE_SIZE / 2 - cx, SHARE_SIZE / 2 - cy);
+        out.translate(SHARE_SIZE / 2 - cx, SHARE_SIZE / 2 - cy);
       }
-      drawExactTree(ctx, copy, view);
-      ctx.restore();
+      drawExactTree(out, copy, view);
+      out.restore();
     }
+    clearShareStage();
     if (frame) {
       const side = SHARE_SIZE - SHARE_FRAME_INSET * 2;
-      ctx.drawImage(frame, SHARE_FRAME_INSET, SHARE_FRAME_INSET, side, side);
+      out.drawImage(frame, SHARE_FRAME_INSET, SHARE_FRAME_INSET, side, side);
     }
-    drawShareCardCredit(ctx);
+    drawShareCardCredit(out);
   }
 
   function shareStampDate() {
@@ -5587,6 +5775,39 @@
       top: base - metrics.actualBoundingBoxAscent,
       bottom: base + metrics.actualBoundingBoxDescent,
     };
+  }
+
+  function balanceShareGaps(root) {
+    const banner = root.querySelector(".over-banner");
+    const score = root.querySelector(".over-score");
+    const slot = root.querySelector(".epitaph-slot");
+    const sizer = slot && slot.querySelector("p");
+    const body = sizer && sizer.querySelector(".epitaph-body");
+    const drop = sizer && (sizer.querySelector(".epitaph-drop canvas") || sizer.querySelector(".epitaph-drop"));
+    if (!score || !slot) return;
+    score.style.marginTop = "0px";
+    slot.style.marginTop = "0px";
+    if (!body || !drop || !banner) return;
+    const bannerInk = textInk(banner);
+    const scoreInk = textInk(score);
+    const scoreRect = score.getBoundingClientRect();
+    const capRect = drop.getBoundingClientRect();
+    const lineRect = [...body.getClientRects()].find((rect) => rect.width > 0);
+    const underScore = (rect) => rect && rect.width > 0 && rect.right > scoreRect.left + 8 && rect.left < scoreRect.right - 8;
+    const tops = [lineRect, capRect].filter(underScore);
+    const contentTop = (tops.length ? tops : [lineRect, capRect].filter(Boolean)).reduce(
+      (top, rect) => Math.min(top, rect.top),
+      Infinity
+    );
+    const above = scoreInk.top - bannerInk.bottom;
+    const below = contentTop - scoreInk.bottom;
+    const capClearance = underScore(capRect) ? capRect.top - scoreInk.bottom : Infinity;
+    const minClear = 16;
+    const scoreGap = 40;
+    let target = Math.max(scoreGap, above, below);
+    if (Number.isFinite(capClearance)) target = Math.max(target, below + minClear - capClearance);
+    slot.style.marginTop = `${target - below}px`;
+    score.style.marginTop = `${target - above}px`;
   }
 
   function balanceScoreGaps() {
@@ -5949,26 +6170,17 @@
     }
   }
 
-  function draw() {
-    const { w, h } = viewportSize();
-    ctx.fillStyle = CANVAS_COLOR;
-    ctx.fillRect(0, 0, w, h);
+  function drawPlayfield(w, h, opts) {
+    const share = !!(opts && opts.share);
+    paint.fillStyle = CANVAS_COLOR;
+    paint.fillRect(0, 0, w, h);
     if (engine.curtain) return;
-    syncTutorialLetterIntro();
-    if (!playing) {
-      drawStartGrid(w, h);
-      if (startScreen !== "score" && startScreen !== "rules-detail") {
-        titleMarquee.pinKeep = pinMarqueeKeep(startScreen);
-        titleMarquee.draw(ctx, w, h, menuHole(w, h));
-      }
-      return;
-    }
-
+    if (!share) syncTutorialLetterIntro();
+    if (!playing) return;
     frameTime = performance.now() / 1000;
     const cam = engine.camera;
-    ctx.save();
-    ctx.translate(-cam.x, -cam.y);
-
+    paint.save();
+    paint.translate(-cam.x, -cam.y);
     const arena = {
       x: engine.worldCenter.x - engine.worldRadius,
       y: engine.worldCenter.y - engine.worldRadius,
@@ -5979,18 +6191,36 @@
       drawGrid(cam, w, h, gridScale);
       drawWorldBounds(arena);
     }
-    ctx.restore();
-    if (settings.trippy && playing) {
+    paint.restore();
+    if (!share && settings.trippy && playing) {
       if (!paused) updateMotionTrail(cam);
       drawMotionTrail();
     }
-    ctx.save();
-    ctx.translate(-cam.x, -cam.y);
+    paint.save();
+    paint.translate(-cam.x, -cam.y);
     drawFloaters();
     drawFireworks();
     drawGlyphs();
     drawEatCrumbs();
-    ctx.restore();
+    paint.restore();
+  }
+
+  function draw() {
+    const { w, h } = viewportSize();
+    paint = ctx;
+    if (!playing) {
+      ctx.fillStyle = CANVAS_COLOR;
+      ctx.fillRect(0, 0, w, h);
+      if (engine.curtain) return;
+      syncTutorialLetterIntro();
+      drawStartGrid(w, h);
+      if (startScreen !== "score" && startScreen !== "rules-detail") {
+        titleMarquee.pinKeep = pinMarqueeKeep(startScreen);
+        titleMarquee.draw(ctx, w, h, menuHole(w, h));
+      }
+      return;
+    }
+    drawPlayfield(w, h);
   }
 
   function gridDotKey(x, y) {
@@ -6059,7 +6289,7 @@
     const nextCrush = new Map();
     const cx = engine.worldCenter.x;
     const cy = engine.worldCenter.y;
-    ctx.fillStyle = inkAlpha(0.32);
+    paint.fillStyle = inkAlpha(0.32);
     const startX = Math.floor((cam.x - spacing) / spacing) * spacing;
     const startY = Math.floor((cam.y - spacing) / spacing) * spacing;
     let row = Math.floor(startY / spacing);
@@ -6079,9 +6309,9 @@
         const scale = 1 - easeInOutCubic(amount);
         if (scale < 0.001) continue;
         const spot = trippyOffset(x, y, now);
-        ctx.beginPath();
-        ctx.arc(spot.x, spot.y, GRID_DOT_R * introGrow * scale, 0, TAU);
-        ctx.fill();
+        paint.beginPath();
+        paint.arc(spot.x, spot.y, GRID_DOT_R * introGrow * scale, 0, TAU);
+        paint.fill();
       }
     }
     gridDotCrush = nextCrush;
@@ -6098,7 +6328,7 @@
     const inner = Math.max(0, r - 44);
     const outer = r + 220;
     const rimT = (r - inner) / Math.max(outer - inner, 1);
-    const glow = ctx.createRadialGradient(cx, cy, inner, cx, cy, outer);
+    const glow = paint.createRadialGradient(cx, cy, inner, cx, cy, outer);
     glow.addColorStop(0, inkAlpha(0));
     glow.addColorStop(Math.max(0, rimT - 0.1), inkAlpha(0.025));
     glow.addColorStop(Math.max(0, rimT - 0.03), inkAlpha(0.08));
@@ -6108,18 +6338,18 @@
     glow.addColorStop(0.72, inkAlpha(0.018));
     glow.addColorStop(1, inkAlpha(0));
 
-    ctx.save();
-    ctx.fillStyle = glow;
-    ctx.fillRect(cam.x - 4, cam.y - 4, vw + 8, vh + 8);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, TAU);
-    ctx.strokeStyle = inkAlpha(0.1);
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-    ctx.strokeStyle = inkAlpha(0.55);
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
+    paint.save();
+    paint.fillStyle = glow;
+    paint.fillRect(cam.x - 4, cam.y - 4, vw + 8, vh + 8);
+    paint.beginPath();
+    paint.arc(cx, cy, r, 0, TAU);
+    paint.strokeStyle = inkAlpha(0.1);
+    paint.lineWidth = 2.5;
+    paint.stroke();
+    paint.strokeStyle = inkAlpha(0.55);
+    paint.lineWidth = 1;
+    paint.stroke();
+    paint.restore();
   }
 
   function paintChromaFringe(target, text, amount = 1) {
@@ -6259,10 +6489,10 @@
 
   function drawMotionTrail() {
     if (!trailReady) return;
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(trailFront.canvas, 0, 0);
-    ctx.restore();
+    paint.save();
+    paint.setTransform(1, 0, 0, 1, 0, 0);
+    paint.drawImage(trailFront.canvas, 0, 0);
+    paint.restore();
   }
 
   function drawFloaterGlyph(target, floater, x, y, angle, scale, alpha, fringe) {
@@ -6291,7 +6521,7 @@
         : 1;
       const spot = trippyOffset(floater.position.x, floater.position.y, time);
       drawFloaterGlyph(
-        ctx,
+        paint,
         floater,
         spot.x,
         spot.y,
@@ -6312,17 +6542,17 @@
   }
 
   function drawGlyphs() {
-    ctx.fillStyle = INK;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    paint.fillStyle = INK;
+    paint.textAlign = "center";
+    paint.textBaseline = "middle";
     engine.glyphs.forEach((glyph) => {
-      ctx.save();
-      ctx.translate(glyph.position.x, glyph.position.y);
-      ctx.rotate(
+      paint.save();
+      paint.translate(glyph.position.x, glyph.position.y);
+      paint.rotate(
         engine.mode === "tutorial" && glyph.isHead && (engine.introLock || engine.awaitingSteer) ? 0 : glyph.angle
       );
-      ctx.scale(glyph.scale, glyph.scale);
-      ctx.font = `700 ${engine.fontSize}px ${FONT_NAME}`;
+      paint.scale(glyph.scale, glyph.scale);
+      paint.font = `700 ${engine.fontSize}px ${FONT_NAME}`;
       const introAlpha = engine.tutorialLetterAlpha ?? 1;
       const intro = engine.mode === "tutorial" && engine.introLock;
       const glowMul = intro ? (engine.tutorialGlow || 0) : 1;
@@ -6333,56 +6563,56 @@
       const wideAlpha = intro ? 0.62 : 0.9;
       const tightAlpha = intro ? 0.48 : 1;
       if (glow > 0.02) {
-        ctx.save();
-        ctx.globalAlpha = glyph.opacity * introAlpha * glow * wideAlpha;
-        ctx.filter = `blur(${wide}px)`;
-        ctx.fillText(glyph.character, 0, 0);
-        ctx.restore();
-        ctx.save();
-        ctx.globalAlpha = glyph.opacity * introAlpha * glow * tightAlpha;
-        ctx.filter = `blur(${tight}px)`;
-        ctx.fillText(glyph.character, 0, 0);
-        ctx.restore();
+        paint.save();
+        paint.globalAlpha = glyph.opacity * introAlpha * glow * wideAlpha;
+        paint.filter = `blur(${wide}px)`;
+        paint.fillText(glyph.character, 0, 0);
+        paint.restore();
+        paint.save();
+        paint.globalAlpha = glyph.opacity * introAlpha * glow * tightAlpha;
+        paint.filter = `blur(${tight}px)`;
+        paint.fillText(glyph.character, 0, 0);
+        paint.restore();
       }
-      ctx.globalAlpha = glyph.opacity * introAlpha;
-      paintChromaFringe(ctx, glyph.character);
-      ctx.fillText(glyph.character, 0, 0);
-      ctx.restore();
+      paint.globalAlpha = glyph.opacity * introAlpha;
+      paintChromaFringe(paint, glyph.character);
+      paint.fillText(glyph.character, 0, 0);
+      paint.restore();
     });
   }
 
   function drawEatCrumbs() {
     if (!engine.eatCrumbs.length) return;
-    ctx.fillStyle = INK;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
+    paint.fillStyle = INK;
+    paint.textAlign = "center";
+    paint.textBaseline = "middle";
     for (const crumb of engine.eatCrumbs) {
       if (!engine.inView(crumb.position, crumb.size)) continue;
       const t = clamp(crumb.age / crumb.life, 0, 1);
       const fade = t < 0.58 ? 1 : 1 - easeOut((t - 0.58) / 0.42);
-      ctx.save();
-      ctx.globalAlpha = fade;
-      ctx.translate(crumb.position.x, crumb.position.y);
-      ctx.rotate(crumb.angle);
-      ctx.font = `700 ${crumb.size}px ${FONT_NAME}`;
-      ctx.fillText(crumb.character, 0, 0);
-      ctx.restore();
+      paint.save();
+      paint.globalAlpha = fade;
+      paint.translate(crumb.position.x, crumb.position.y);
+      paint.rotate(crumb.angle);
+      paint.font = `700 ${crumb.size}px ${FONT_NAME}`;
+      paint.fillText(crumb.character, 0, 0);
+      paint.restore();
     }
   }
 
   function drawFireworks() {
     for (const cube of engine.fireworkCubes) {
       const t = clamp(cube.age / cube.life, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = 1 - t * t;
-      ctx.translate(cube.position.x, cube.position.y);
-      ctx.rotate(cube.angle);
-      ctx.fillStyle = INK;
-      ctx.font = `500 ${cube.size}px ${FONT_NAME}`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(cube.character, 0, 0);
-      ctx.restore();
+      paint.save();
+      paint.globalAlpha = 1 - t * t;
+      paint.translate(cube.position.x, cube.position.y);
+      paint.rotate(cube.angle);
+      paint.fillStyle = INK;
+      paint.font = `500 ${cube.size}px ${FONT_NAME}`;
+      paint.textAlign = "center";
+      paint.textBaseline = "middle";
+      paint.fillText(cube.character, 0, 0);
+      paint.restore();
     }
   }
 
@@ -6734,7 +6964,7 @@
     keys.add(key);
     keys.add(event.code);
     if (key.length === 1) keys.add(key.toLowerCase());
-    audio.unlock();
+    resumeGameAudio();
     if (!playing && (key === "Enter" || key === " ")) {
       startRun("dailyWord");
       return;
@@ -7181,12 +7411,21 @@
     persistDailyScore();
   });
 
-  window.addEventListener("pointerdown", (event) => {
+  function resumeGameAudio() {
     audio.unlock();
-    if (playing) return;
-    const startsGame = event.target.closest("[data-mode], #howto-start");
-    if (!startsGame) audio.playLobby();
-  }, { once: true });
+    if (!playing) {
+      audio.playLobby();
+      return;
+    }
+    if (paused) return;
+    audio.stopLobby();
+    if (engine.mode === "tutorial" && !engine.tutorialBed) audio.resumeAmbience();
+    else audio.resumeBed();
+  }
+
+  window.addEventListener("pointerdown", () => {
+    resumeGameAudio();
+  });
 
   document.addEventListener("visibilitychange", () => {
     titleMarquee.setPaused(document.hidden);

@@ -8,10 +8,10 @@
   <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="assets/audio/lobby.aac" as="audio" />
-  <link rel="stylesheet" href="game.css?v=160" />
+  <link rel="stylesheet" href="game.css?v=161" />
 </head>
 <body>
-  <audio id="lobby-loop" autoplay loop preload="auto" playsinline src="assets/audio/lobby.aac"></audio>
+  <audio id="lobby-loop" loop preload="auto" playsinline src="assets/audio/lobby.aac"></audio>
   <svg id="fx" aria-hidden="true" focusable="false">
     <defs>
       <filter id="chroma" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
@@ -248,9 +248,9 @@
       <div class="over-copy">
         <p class="over-banner-slot">
           <span class="over-banner-sizer" aria-hidden="true">Victory!</span>
-          <span id="over-banner">Vanquished!</span>
+          <span id="over-banner" class="over-banner">Vanquished!</span>
         </p>
-        <p id="over-score"></p>
+        <p id="over-score" class="over-score"></p>
         <div class="epitaph-slot">
           <p id="epitaph-sizer" aria-hidden="true"></p>
           <p id="epitaph"></p>
@@ -278,6 +278,7 @@
         </div>
       </div>
     </div>
+    <div id="share-stage" aria-hidden="true"></div>
     <p id="tutorial-line" class="hidden" aria-live="polite"><span>At first, there was a letter.</span></p>
     <button type="button" id="tutorial-skip" class="text-btn hidden">skip</button>
     <div id="tutorial-steer" class="hidden">
@@ -298,6 +299,6 @@
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=273"></script>
+  <script src="game.js?v=277"></script>
 </body>
 </html>
