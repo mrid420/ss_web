@@ -82,6 +82,7 @@ html.chroma.retro #app {
 
 html.chroma #start .text-btn,
 html.chroma #start .menu-title,
+html.chroma #start .score-streak,
 html.chroma #start .rules-copy,
 html.chroma #start .toggle-row,
 html.chroma #start .speed-row,
@@ -345,7 +346,8 @@ html.retro.black-canvas .vhs-roll {
   #vhs::before,
   html.retro .menu-slab::before,
   .vhs-roll,
-  .vhs-tear {
+  .vhs-tear,
+  #over.loss-in {
     animation: none;
   }
 }
@@ -676,7 +678,7 @@ html.retro .letter-slot.on {
 }
 
 #tutorial-line.on span {
-  animation: tutorial-reveal 3.6s cubic-bezier(0.42, 0, 0.18, 1) forwards;
+  animation: tutorial-reveal 1.8s cubic-bezier(0.42, 0, 0.18, 1) forwards;
 }
 
 @keyframes tutorial-reveal {
@@ -974,6 +976,15 @@ html.invert #tutorial-keys {
   background: color-mix(in srgb, var(--canvas) 62%, transparent);
 }
 
+#over.loss-in {
+  animation: over-loss-in 0.22s ease-out both;
+}
+
+@keyframes over-loss-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 #over > * {
   pointer-events: auto;
 }
@@ -1001,12 +1012,11 @@ html.invert #tutorial-keys {
 .over-banner-sizer {
   visibility: hidden;
   display: block;
-  font-family: OPTIEngraversOldEnglish, serif;
+  font-family: var(--font);
   font-weight: 400;
   font-size: clamp(52px, 14vw, 88px);
   line-height: 0.95;
-  letter-spacing: 0.015em;
-  font-kerning: none;
+  letter-spacing: -0.03em;
 }
 
 #over-banner {
@@ -1015,17 +1025,11 @@ html.invert #tutorial-keys {
   bottom: 0;
   transform: translateX(-50%);
   white-space: nowrap;
-  font-family: OPTIEngraversOldEnglish, serif;
+  font-family: var(--font);
   font-weight: 400;
   font-size: clamp(52px, 14vw, 88px);
   line-height: 0.95;
-  letter-spacing: 0.0003em;
-  font-kerning: none;
-}
-
-#over:not(.win) .over-banner-sizer::first-letter,
-#over:not(.win) #over-banner::first-letter {
-  margin-right: 0.02em;
+  letter-spacing: -0.03em;
 }
 
 #over-score {
@@ -1049,7 +1053,7 @@ html.invert #tutorial-keys {
 #epitaph {
   margin: 0;
   font-family: "EB Garamond", Palatino, "Palatino Linotype", serif;
-  font-size: clamp(22px, 4.4vw, 28px);
+  font-size: clamp(28px, 5.6vw, 36px);
   font-weight: 500;
   line-height: 1.25;
   text-align: center;
@@ -1103,6 +1107,13 @@ html.invert #tutorial-keys {
   text-shadow: 0 0 10px var(--canvas), 0 0 22px var(--canvas), 0 1px 0 var(--canvas);
 }
 
+.over-menu > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 13.5px;
+}
+
 #win-flash {
   position: absolute;
   inset: 0;
@@ -1124,6 +1135,36 @@ html.invert #tutorial-keys {
   padding: 0 0 40px var(--menu-left);
   background: transparent;
   pointer-events: none;
+}
+
+html.tutorial-exit #playfield,
+html.tutorial-exit #hud,
+html.tutorial-exit #over,
+html.tutorial-exit #tutorial-skip,
+html.tutorial-exit #tutorial-line,
+html.tutorial-exit #tutorial-steer-line {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.8s ease;
+}
+
+#over.tutorial-finish {
+  background: none;
+}
+
+#over.tutorial-finish .over-banner-slot,
+#over.tutorial-finish #over-score,
+#over.tutorial-finish .over-menu {
+  display: none;
+}
+
+.start-panel.tutorial-home-in .start-stack {
+  animation: tutorial-home-in 0.85s ease both;
+}
+
+@keyframes tutorial-home-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .start-panel.over-run .start-stack {
@@ -1377,8 +1418,22 @@ html.retro .menu-slab > * {
   pointer-events: auto;
 }
 
+.start-menu [data-screen="score"] .score-heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+}
+
 .start-menu [data-screen="score"] .menu-title {
   margin: 0;
+}
+
+.start-menu [data-screen="score"] .score-streak {
+  margin: 0;
+  font: 400 34px/1.15 var(--font);
+  white-space: nowrap;
 }
 
 .start-menu [data-screen="score"] .score-table {
@@ -1420,16 +1475,6 @@ html.retro .menu-slab > * {
 
 .score-row span:first-child {
   border-right: 0.5px solid var(--ink);
-}
-
-.score-section {
-  padding: 14px 12px 6px;
-  font: 400 22px/1.15 var(--font);
-  opacity: 0.7;
-}
-
-.score-row.mine span:first-child {
-  font-weight: 650;
 }
 
 .speed-row {

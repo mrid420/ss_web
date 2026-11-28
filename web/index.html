@@ -7,7 +7,7 @@
   <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
-  <link rel="stylesheet" href="game.css?v=150" />
+  <link rel="stylesheet" href="game.css?v=159" />
 </head>
 <body>
   <svg id="fx" aria-hidden="true" focusable="false">
@@ -77,7 +77,10 @@
             <button type="button" class="text-btn back" data-open="root">back</button>
           </div>
           <div id="start-score" class="hidden" data-screen="score">
-            <p class="menu-title">leaderboard</p>
+            <div class="score-heading">
+              <p class="menu-title">leaderboard</p>
+              <p id="score-streak" class="score-streak" aria-label="streak 0, max 0">0 / 0</p>
+            </div>
             <div id="score-table" class="score-table"></div>
             <button type="button" class="text-btn back" data-open="root">back</button>
           </div>
@@ -251,9 +254,25 @@
           <p id="epitaph"></p>
         </div>
         <div class="over-menu">
-          <button type="button" id="retry-btn" class="text-btn">play again</button>
-          <button type="button" id="over-home-btn" class="text-btn">home</button>
-          <button type="button" id="over-settings-btn" class="text-btn">settings</button>
+          <div id="over-actions">
+            <button type="button" id="retry-btn" class="text-btn">play again</button>
+            <button type="button" id="over-share-btn" class="text-btn">share</button>
+            <button type="button" id="over-home-btn" class="text-btn">home</button>
+            <button type="button" id="over-settings-btn" class="text-btn">settings</button>
+          </div>
+          <div id="share-actions" class="hidden">
+            <button type="button" id="share-download-btn" class="text-btn">download</button>
+            <button type="button" id="share-copy-btn" class="text-btn" data-label="copy">copy</button>
+            <button type="button" id="share-socials-btn" class="text-btn">socials</button>
+            <button type="button" id="share-back-btn" class="text-btn">back</button>
+          </div>
+          <div id="share-socials" class="hidden">
+            <button type="button" id="share-whatsapp-btn" class="text-btn" data-label="whatsapp">whatsapp</button>
+            <button type="button" id="share-instagram-btn" class="text-btn" data-label="instagram">instagram</button>
+            <a id="share-x-btn" class="text-btn" data-label="x" href="https://x.com/compose/post" target="_blank" rel="noopener">x</a>
+            <button type="button" id="share-discord-btn" class="text-btn" data-label="discord">discord</button>
+            <button type="button" id="share-socials-back-btn" class="text-btn">back</button>
+          </div>
         </div>
       </div>
     </div>
@@ -277,6 +296,6 @@
   </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=226"></script>
+  <script src="game.js?v=266"></script>
 </body>
 </html>

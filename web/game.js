@@ -70,7 +70,8 @@
   const SPEED_MAX = 220;
   const AUDIO_BASE = "assets/audio/";
   const LOOP_VOLUME = 0.45;
-  const SOUND_OFF = true;
+  const TUT_AMBIENCE_VOLUME = 0.28;
+  const SOUND_OFF = false;
   const HINT_MUSIC_RATE = 0.5;
   const BOOST_MUSIC_RATE = 2;
   const HINT_HOLD = 4;
@@ -86,20 +87,127 @@
     "The alphabet bows before thee, o master of verse!",
     "A triumph most eloquent, thy wit hath no equal this eve.",
     "Thou hast spoken true, and fortune smiles upon thy snake.",
-    "Snakespeare himself would weep with pride, good player.",
     "Victory! Thy words shall echo through the ages.",
+    "Glory to thee! The wordsmith! Thy snek slithers in triumph.",
+    "The stage is thine o master, and the letters sing thy name.",
+    "Huzzah! The bard himself could not have spelled it finer.",
+    "Thy wit hath struck true, and the snake reaps the reward.",
+    "Well played, good sir. The bard himself kneels before thee.",
+    "A victory most sweet, thy vocabulary and reflexes are a match made in heaven!",
+    "What a victory good sire! Every letter fell into place as if guided by thy muse.",
+    "Triumph! Thy snek hath feasted upon a perfect word.",
+    "A performance worthy of the greatest folio.",
+    "Huzzah! Not a blot upon the page. Pure eloquence.",
+    "The ages shalt not forget this spelling!",
+    "A flawless conquest. The letters had no choice but to obey.",
+    "Well played, wordsmith! The alphabet itself applauds thy mastery.",
+    "Thou hast turned letters into legend this eve.",
+  ];
+  const MID_LINES = [
+    "Steady now, good player. Thy snek is not yet done.",
+    "Thou art halfway done. Keep going good sire.",
+    "Fear not the letters ahead. Thy finger is steady.",
+    "Midway, and already the snek has respect thee.",
+    "Thou hast come far. Do not falter now master.",
+    "A fine pace good sire. Keep the snake moving true.",
+    "Halfway through the tale. Make the ending worthy.",
+    "The letters gather still. Guide them well.",
+    "Fear not wordsmith. The victory path remains open.",
+    "The snek trusts thy finger. Keep it going sire.",
+    "Steady fingers, clear mind and the win shall be thine.",
+  ];
+  const ONE_LETTER = [
+    "A single letter? And thou callest that a word?",
+    "A single letter? The alphabet itself weeps.",
+    "A letter alone? Even a mute child spelleth more.",
+    "One lonely glyph? Thou hast not begun the play.",
+    "A single letter? Thy tongue is shorter than thy ambition.",
+    "One letter, good sir. Even the village idiot manageth that.",
+  ];
+  const TWO_LETTER = [
+    "Two letters, good sir? A jester spelleth better drunk.",
+    "Two letters? A babe in swaddling cloths outspelleth thee.",
+    "Two letters, good sir? The jester's dog hath better diction.",
+    "Two letters only? Thou hast barely cleared the threshold of speech.",
+    "Two letters? Even the drunkest fool in the tavern manageth three.",
+    "Two letters, and thou restest? The stage is not yet lit.",
+  ];
+  const THREE_LETTER = [
+    "Three letters, good sir? A jester spelleth better drunk.",
+    "Three letters, and one of them borrowed? A beggar hath richer words.",
+    "Three letters? Thou hast assembled a sigh and called it poetry.",
+    "Three letters, good sir? The town crier's child spelleth longer in his sleep.",
+    "Three letters only? Even the wind whispereth more.",
+    "Three letters, and one already given? Thou art still at the prologue.",
   ];
   const NEAR_MISS = [
     "Fear not, thy tale is but half told.",
     "A worthy fall, good bard. E'en the greatest scribes did blot their pages first.",
-    "Thou hast stumbled, not failed — rise, and spell anew!",
+    "Thou hast stumbled, not failed",
     "Alas, poor snake! Yet fortune favors those who play again.",
+    "A stumble upon the stage is but the first step of the dance.",
+    "Thy quill slipped, not thy hand.",
+    "Thy snake hath shed but one skin.",
+    "A near miss is still a mark upon the map. Slither ahead mighty Snek.",
+    "Thou wert a breath from glory. Shite happeneth!",
+    "Alas,the fates cast dung upon our path.",
+    "A pox on't! Shite happeneth!",
+    "The word was finished in thy mind, but not thy fingers.",
+    "A worthy attempt, good bard. But shite happeneth",
+    "Thou ghosted the win. Return and claim it.",
+    "Based attempt. Cringe not, rise and spelleth again.",
+    "Rent free in the grave, yet the game still open. Come back o mighty wordsmith!",
+    "Sus how close thou camest. Prove it was not luck.",
+    "Yeet thyself back into the fray. Thy win awaiteth.",
+    "The vibe was immaculate until the end. Restore it.",
+    "Slayeth not quite. The stage still thine.",
+    "Shite happeneth. Greatness happeneth more if thou returnest.",
+    "Fear not; the play is longer than one scene.",
+    "Thou fell'st with grace. Rise again!",
+    "A near miss is the muse's wink. She expecteth thy reply.",
+    "The greatest scribes began with shorter verses. Lengthen thine.",
+  ];
+  const LAST_LETTER = [
+    "Thou camest close enough to hear the applause. One more word, and it is thine.",
+    "A single glyph stood between thee and glory. Tryeth again mighty bard.",
+    "A solitary letter denied thee the crown. Giveth not up wordsmith!",
+    "One more letter, and thy snake would have struck fortune.",
+    "Shite happeneth! Give up not mighty snek.",
+    "One letter from glory until thy longeth lanky finger trembled.",
+    "Thou built a cathedral but forgot the last stone.",
+    "One letter from victory, and thou tripped upon the threshold.",
+    "So close the angels leaned in to watch… then sighed.",
+    "A solitary letter stood between thee and glory!",
+    "One letter more, and history would have remembered thy name. Giveth up not bard.",
   ];
   const FAR_MISS = [
     "Alack, thy vocabulary hath the depth of a puddle.",
     "Thy snake did perish in shame, as did thine dignity.",
     "Even the village fool doth know more words than thee.",
     "The letters themselves did flee, fearing thy incompetence.",
+    "A babe with a stick in the mud hath formed better words.",
+    "Thy mind is a barren field where no letter dare take root.",
+    "The language itself doth blush at thy attempts.",
+    "Thou art a jester who hath forgotten every joke he ever knew.",
+    "Thy snek died of boredom waiting for a proper word.",
+    "A mute crow hath more eloquence than thy sorry tongue.",
+    "Thou hast the wit of a stone good sire!",
+    "The grave is too kind a place for such feeble diction.",
+    "Even the tavern's most witless drunkard outspelleth thee.",
+    "Thou buildest words as a blind man buildeth houses.",
+    "The snake preferred death to another moment in thy company.",
+    "Even the stagehands in the dark know more words than thee.",
+    "The letters fled thy grasp as rats flee a sinking ship.",
+    "A child learning his first letters would spelleth better than thee good sir!",
+    "Thy mind is a locked chest with nothing inside but dust.",
+    "Even the echo of thy words is ashamed to return.",
+    "Thy snake hath seen better company in the gutter.",
+    "Thy vocabulary could fit upon a fingernail, and still have room to spare.",
+    "Even a half-asleep child would have spelleth better than thee good sir.",
+    "Thy performance was an insult to the whole vocabulary.",
+    "I has't seen more effort from a rocketh.",
+    
+
   ];
 
   const MODE = {
@@ -152,6 +260,15 @@
   }
   function pick(arr) {
     return arr[(Math.random() * arr.length) | 0];
+  }
+  const lastEpitaph = new WeakMap();
+  function pickEpitaph(arr) {
+    if (!arr.length) return "";
+    const last = lastEpitaph.get(arr);
+    const choices = arr.length > 1 && last != null ? arr.filter((line) => line !== last) : arr;
+    const next = choices[(Math.random() * choices.length) | 0];
+    lastEpitaph.set(arr, next);
+    return next;
   }
   function normAngle(a) {
     return Math.atan2(Math.sin(a), Math.cos(a));
@@ -1086,6 +1203,8 @@
       this.tutorialGridAt = 0;
       this.tutorialMoveShown = false;
       this.tutorialHunt = false;
+      this.tutorialSteerReady = false;
+      this.tutorialBed = false;
       this.tutorialHudHold = false;
       this.tutorialHudOn = false;
       this.tutorialRetryHint = false;
@@ -1151,6 +1270,8 @@
       this.tutorialGridAt = 0;
       this.tutorialMoveShown = false;
       this.tutorialHunt = false;
+      this.tutorialSteerReady = false;
+      this.tutorialBed = false;
       this.tutorialHudHold = false;
       this.tutorialHudOn = false;
       this.tutorialRetryHint = false;
@@ -1297,10 +1418,6 @@
         this.lastTimestamp = timestamp;
         return;
       }
-      if (this.mode === "tutorial" && this.tutorialTour) {
-        this.lastTimestamp = timestamp;
-        return;
-      }
       let step = Math.min(Math.max(timestamp - this.lastTimestamp, 0), 1 / 30) * Math.max(this.timeScale, 0);
       if (this.awaitingSteer) step *= this.introPace;
       this.lastTimestamp = timestamp;
@@ -1444,14 +1561,12 @@
     }
 
     deathLine(snakeLetters, collectedBeyondSeed, remaining) {
-      if (snakeLetters <= 1) return "A single letter? And thou callest that a word?";
-      if (collectedBeyondSeed <= 1) {
-        return snakeLetters === 2
-          ? "Two letters, good sir? A jester spelleth better drunk."
-          : "Three letters, good sir? A jester spelleth better drunk.";
-      }
-      if (remaining <= 2) return pick(NEAR_MISS);
-      return pick(FAR_MISS);
+      if (this.mode === "dailyWord" && remaining === 1) return pickEpitaph(LAST_LETTER);
+      if (snakeLetters <= 1) return pickEpitaph(ONE_LETTER);
+      if (snakeLetters === 2) return pickEpitaph(TWO_LETTER);
+      if (snakeLetters === 3) return pickEpitaph(THREE_LETTER);
+      if (remaining <= 2) return pickEpitaph(NEAR_MISS);
+      return pickEpitaph(FAR_MISS);
     }
 
     breakApart() {
@@ -1555,7 +1670,7 @@
           this.onTutorialWin();
           return;
         }
-        this.win(pick(WIN_LINES));
+        this.win(pickEpitaph(WIN_LINES));
       }
     }
 
@@ -1596,7 +1711,7 @@
 
     winTimeAttack() {
       if (this.hasWon || this.isDead) return;
-      this.win(pick(WIN_LINES));
+      this.win(pickEpitaph(WIN_LINES));
     }
 
     beginVictoryParade() {
@@ -1613,14 +1728,14 @@
       this.fireworkCubes = [];
       this.fireworkLetterIndex = 0;
       this.spawnFireworkBurst();
-      this.nextFireworkAt = now + 1;
+      this.nextFireworkAt = now + 0.5;
     }
 
     advanceFireworks(step, now) {
       if (!this.hasWon) return;
       if (now >= this.nextFireworkAt) {
         this.spawnFireworkBurst();
-        this.nextFireworkAt = now + 1;
+        this.nextFireworkAt = now + 0.5;
       }
       const drag = Math.max(0, 1 - 0.9 * step);
       const gravity = 160 * step;
@@ -1638,26 +1753,28 @@
     spawnFireworkBurst() {
       const letters = this.body.filter((l) => l.departure == null).map((l) => l.character);
       const source = letters.length ? letters : this.word.length ? this.word : (this.wordsScored.at(-1) || "s").split("");
-      const letter = source[this.fireworkLetterIndex % source.length];
-      this.fireworkLetterIndex += 1;
-      const origin = {
-        x: this.camera.x + rand(28, this.viewport.w - 28),
-        y: this.camera.y + rand(64, this.viewport.h - 64),
-      };
-      const count = 8 + ((Math.random() * 5) | 0);
-      for (let i = 0; i < count; i++) {
-        const theta = rand(0, TAU);
-        const speed = rand(70, 150);
-        this.fireworkCubes.push({
-          character: letter,
-          position: { ...origin },
-          velocity: { x: Math.cos(theta) * speed, y: Math.sin(theta) * speed },
-          angle: rand(-0.35, 0.35),
-          spin: rand(-4, 4),
-          size: rand(16, 22),
-          age: 0,
-          life: 1,
-        });
+      for (let cluster = 0; cluster < 2; cluster++) {
+        const letter = source[this.fireworkLetterIndex % source.length];
+        this.fireworkLetterIndex += 1;
+        const origin = {
+          x: this.camera.x + rand(28, this.viewport.w - 28),
+          y: this.camera.y + rand(64, this.viewport.h - 64),
+        };
+        const count = 14 + ((Math.random() * 8) | 0);
+        for (let i = 0; i < count; i++) {
+          const theta = rand(0, TAU);
+          const speed = rand(70, 170);
+          this.fireworkCubes.push({
+            character: letter,
+            position: { ...origin },
+            velocity: { x: Math.cos(theta) * speed, y: Math.sin(theta) * speed },
+            angle: rand(-0.35, 0.35),
+            spin: rand(-4, 4),
+            size: rand(16, 22),
+            age: 0,
+            life: 1.15,
+          });
+        }
       }
       if (this.onFireworkBurst) this.onFireworkBurst();
     }
@@ -1665,15 +1782,45 @@
     advanceVictoryParade(step) {
       const wavelength = 420;
       const swing = 0.55;
+      const steerBand = 340;
       this.victoryTravel += this.speed * step;
-      this.heading = this.victoryBaseHeading + swing * Math.sin((TAU * this.victoryTravel) / wavelength);
+      const wave = swing * Math.sin((TAU * this.victoryTravel) / wavelength);
+      let heading = this.victoryBaseHeading + wave;
       const dx = this.head.x - this.worldCenter.x;
       const dy = this.head.y - this.worldCenter.y;
       const dist = hypot(dx, dy);
       const limit = this.worldRadius - 180;
-      if (dist > limit) this.heading = Math.atan2(-dy, -dx);
-      this.head.x += Math.cos(this.heading) * this.speed * step;
-      this.head.y += Math.sin(this.heading) * this.speed * step;
+      if (dist > 0.0001 && dist > limit - steerBand) {
+        const nx = dx / dist;
+        const ny = dy / dist;
+        const vx = Math.cos(heading);
+        const vy = Math.sin(heading);
+        const outward = vx * nx + vy * ny;
+        if (outward > -0.25) {
+          const left = vx * -ny + vy * nx >= vx * ny + vy * -nx;
+          const tx = left ? -ny : ny;
+          const ty = left ? nx : -nx;
+          const closeness = clamp((dist - (limit - steerBand)) / steerBand, 0, 1);
+          const inward = 0.22 + 0.62 * closeness;
+          const aimX = tx * (1 - inward) - nx * inward;
+          const aimY = ty * (1 - inward) - ny * inward;
+          const desired = Math.atan2(aimY, aimX);
+          const rate = Math.min(this.maxTurnRate, Math.max(this.speed, this.cruiseSpeed) / this.turnRadius);
+          const difference = normAngle(desired - heading);
+          heading += clamp(difference, -rate * step, rate * step);
+          this.victoryBaseHeading = normAngle(heading - wave);
+        }
+      }
+      this.heading = heading;
+      this.head.x += Math.cos(heading) * this.speed * step;
+      this.head.y += Math.sin(heading) * this.speed * step;
+      const afterX = this.head.x - this.worldCenter.x;
+      const afterY = this.head.y - this.worldCenter.y;
+      const after = hypot(afterX, afterY);
+      if (after > limit && after > 0.0001) {
+        this.head.x = this.worldCenter.x + (afterX / after) * limit;
+        this.head.y = this.worldCenter.y + (afterY / after) * limit;
+      }
       this.updateCamera();
       this.updateTrail(this.head);
     }
@@ -2938,6 +3085,23 @@
     constructor() {
       this.eatClips = ["E1", "E2", "E3", "E4", "E5", "E6", "E7.1"];
       this.eatIndex = 0;
+      this.fireworkClips = [
+        { name: "win_fireworks", ext: "aac" },
+        { name: "win_fireworks_2", ext: "m4a" },
+        { name: "win_fireworks_3", ext: "m4a" },
+        { name: "win_fireworks_4", ext: "m4a" },
+      ];
+      this.fireworkBag = [];
+      this.lastFirework = null;
+      this.clickClips = [
+        { name: "Hiss", ext: "aac" },
+        { name: "Hiss1", ext: "m4a" },
+        { name: "Hiss2", ext: "m4a" },
+        { name: "Hiss3", ext: "m4a" },
+        { name: "Hiss4", ext: "m4a" },
+      ];
+      this.clickBag = [];
+      this.lastClick = null;
       this.unlocked = false;
       this.musicEnabled = true;
       this.sfxEnabled = true;
@@ -2951,7 +3115,9 @@
       this.sources = new WeakMap();
       this.bed = this.looping(this.url("Snakespare BG Loop", "aac"));
       this.lobby = this.looping(this.url("lobby", "aac"));
-      document.body.append(this.bed, this.lobby);
+      this.ambience = this.looping(this.url("tut_ambience", "m4a"));
+      this.ambience.volume = TUT_AMBIENCE_VOLUME;
+      document.body.append(this.bed, this.lobby, this.ambience);
     }
 
     url(name, ext, folder) {
@@ -2975,6 +3141,7 @@
       this.unlocked = true;
       this.bed.load();
       this.lobby.load();
+      this.ambience.load();
     }
 
     ensureGraph() {
@@ -2985,6 +3152,7 @@
         this.buildGraph();
         this.connectElement(this.bed, this.musicIn);
         this.connectElement(this.lobby, this.musicIn);
+        this.connectElement(this.ambience, this.musicIn);
         this.applyTrippyMix(true);
       }
       if (this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
@@ -3122,6 +3290,7 @@
 
     playBed() {
       this.stopLobby();
+      this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
       this.ensureGraph();
       this.bed.currentTime = 0;
@@ -3149,6 +3318,7 @@
 
     playLobby() {
       this.stopBed();
+      this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
       this.ensureGraph();
       this.lobby.volume = LOOP_VOLUME;
@@ -3163,14 +3333,61 @@
     pauseAll() {
       this.bed.pause();
       this.lobby.pause();
+      this.ambience.pause();
+    }
+
+    playAmbience() {
+      this.stopLobby();
+      this.stopBed();
+      if (SOUND_OFF || !this.musicEnabled) return;
+      this.ensureGraph();
+      this.ambience.volume = TUT_AMBIENCE_VOLUME;
+      if (this.ambience.paused) this.ambience.play().catch(() => {});
+    }
+
+    stopAmbience() {
+      this.ambience.pause();
+      this.ambience.currentTime = 0;
+    }
+
+    resumeAmbience() {
+      if (SOUND_OFF || !this.musicEnabled) return;
+      this.ensureGraph();
+      this.ambience.volume = TUT_AMBIENCE_VOLUME;
+      if (this.ambience.paused) this.ambience.play().catch(() => {});
     }
 
     playEffect(name, ext = "aac") {
       this.playClip(this.url(name, ext));
     }
 
+    shuffleBag(clips, last) {
+      const bag = clips.slice();
+      for (let i = bag.length - 1; i > 0; i--) {
+        const j = (Math.random() * (i + 1)) | 0;
+        const swap = bag[i];
+        bag[i] = bag[j];
+        bag[j] = swap;
+      }
+      if (last && bag.length > 1 && bag[bag.length - 1].name === last.name) {
+        const j = (Math.random() * (bag.length - 1)) | 0;
+        const swap = bag[bag.length - 1];
+        bag[bag.length - 1] = bag[j];
+        bag[j] = swap;
+      }
+      return bag;
+    }
+
+    playWinFireworks() {
+      if (!this.fireworkBag.length) this.fireworkBag = this.shuffleBag(this.fireworkClips, this.lastFirework);
+      this.lastFirework = this.fireworkBag.pop();
+      this.playClip(this.url(this.lastFirework.name, this.lastFirework.ext));
+    }
+
     playClick() {
-      this.playEffect("Hint");
+      if (!this.clickBag.length) this.clickBag = this.shuffleBag(this.clickClips, this.lastClick);
+      this.lastClick = this.clickBag.pop();
+      this.playClip(this.url(this.lastClick.name, this.lastClick.ext, "menu_sfx"));
     }
 
     resetEatCycle() {
@@ -3327,7 +3544,10 @@
   const lexicon = new Lexicon(words);
   const bank = new WordBank(puzzles);
   const DAILY_KEY = "snakespeare.dailyProgress";
-  const LEADERBOARD_API = "/api/daily";
+  const STREAK_KEY = "snakespeare.dailyStreak";
+  const SUPABASE_URL = "https://npgxzluykpnbhbcyoucv.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_3HoH5VP5cVMPDbkDF3XItg_VrfU9H3B";
+  const SUPABASE_SCORES = `${SUPABASE_URL}/rest/v1/daily_scores`;
   const DAY_MS = 24 * 60 * 60 * 1000;
   const DAILY_ORIGIN = { y: 2024, m: 0, d: 1 };
   const DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -3355,6 +3575,64 @@
       const d = this.at(now);
       const next = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
       return Math.max(1, next.getTime() - d.getTime());
+    },
+    previousDateKey(now) {
+      const d = this.localMidnight(now);
+      d.setDate(d.getDate() - 1);
+      return this.dateKey(d);
+    },
+  };
+
+  const DailyStreak = {
+    state: null,
+    load() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(STREAK_KEY) || "null");
+        if (!raw || typeof raw !== "object") return null;
+        const current = Number(raw.current);
+        const max = Number(raw.max);
+        const lastWin = typeof raw.lastWin === "string" && DATE_KEY_RE.test(raw.lastWin) ? raw.lastWin : "";
+        return {
+          current: Number.isFinite(current) && current > 0 ? current | 0 : 0,
+          max: Number.isFinite(max) && max > 0 ? max | 0 : 0,
+          lastWin,
+        };
+      } catch (_) {
+        return null;
+      }
+    },
+    write(state) {
+      this.state = {
+        current: Math.max(0, Number(state.current) || 0) | 0,
+        max: Math.max(0, Number(state.max) || 0) | 0,
+        lastWin: state.lastWin || "",
+      };
+      try {
+        localStorage.setItem(STREAK_KEY, JSON.stringify(this.state));
+      } catch (_) {
+        /* keep in-memory streak */
+      }
+    },
+    ensure() {
+      const stored = this.load() || { current: 0, max: 0, lastWin: "" };
+      const today = DailyClock.dateKey();
+      const yesterday = DailyClock.previousDateKey();
+      if (stored.lastWin && stored.lastWin !== today && stored.lastWin !== yesterday) {
+        stored.current = 0;
+      }
+      this.write(stored);
+      return stored;
+    },
+    recordWin(dateKey) {
+      const today = dateKey || DailyClock.dateKey();
+      const state = this.ensure();
+      if (state.lastWin === today) return state;
+      const yesterday = DailyClock.previousDateKey();
+      state.current = state.lastWin === yesterday ? state.current + 1 : 1;
+      state.max = Math.max(state.max, state.current);
+      state.lastWin = today;
+      this.write(state);
+      return state;
     },
   };
 
@@ -3417,24 +3695,22 @@
       const state = this.load();
       if (!state || state.dayIndex !== dayIndex || state.dateKey !== dateKey) return 0;
       this.state = state;
-      if (state.locked) return 0;
       const scoreValue = Math.max(0, Number(runScore) || 0);
-      const previous = state.best;
-      const next = Math.max(previous, scoreValue);
-      if (next === previous && !won) return 0;
-      state.best = next;
-      state.locked = !!won;
+      if (!scoreValue && !won) return 0;
+      const firstWinToday = !!won && !state.locked;
+      state.best = (Number(state.best) || 0) + scoreValue;
+      state.locked = !!won || state.locked;
       this.write(state);
-      const delta = next - previous;
-      if (delta > 0) ScoreBoard.addCareer(delta);
-      return delta;
+      if (firstWinToday) DailyStreak.recordWin(dateKey);
+      ScoreBoard.addCareer(scoreValue);
+      return scoreValue;
     },
     displayedScore(runScore) {
       const state = this.state || this.load();
-      const best = state ? state.best : 0;
-      if (state && state.locked) return best;
+      const stored = state ? state.best : 0;
       const run = Math.max(0, Number(runScore) || 0);
-      return Math.max(best, run);
+      if (dailyRun && !dailyRun.scored && playing && engine.mode === "dailyWord") return stored + run;
+      return stored;
     },
   };
   const HOWTO = {
@@ -3447,7 +3723,7 @@
   };
   const RULES = {
     dailyWord:
-      "One shared word a day. It changes at midnight in your timezone.\nEat the letters to spell it.\nRetries keep your best score; a win locks it for the day.\n\nScore:\n+10 per correct letter, ±3 for 3-in-a-row streaks\n\n-3 per hint or purge\n\nClean win (No hints, No purges): bonus of half your word's score",
+      "One shared word a day. It changes at midnight in your timezone.\nEat the letters to spell it.\nEach run adds to today's score.\nA win adds to your streak; missing a day resets it.\n\nScore:\n+10 per correct letter, ±3 for 3-in-a-row streaks\n\n-3 per hint or purge\n\nClean win (No hints, No purges): bonus of half your word's score",
     classic:
       "Collect every letter on the board without dying. Touching your own body or the edge of the arena ends the run.\n\nScoring: Clear the board for 50 points. Die before finishing, and you score 0.",
     timeAttack:
@@ -3506,13 +3782,17 @@
   let hintTimer = 0;
   let hintRemaining = 0;
   let hintDeadline = 0;
+  let midLineShown = false;
+  let midLineActive = false;
   let epitaphTimer = 0;
   let winFlashTimer = 0;
   let dailySpoilerRevealed = false;
   let tutorialQuoteTimer = 0;
   let tutorialTypeTimer = 0;
   let tutorialLoopTimer = 0;
-  const TUTORIAL_REVEAL_MS = 3600;
+  const LOSS_OVERLAY_DELAY = 0.45;
+  let lossOverlayAt = 0;
+  const TUTORIAL_REVEAL_MS = 1800;
   const TUTORIAL_HOLD_MS = 520;
   const TUTORIAL_FADE_MS = 400;
   const TUTORIAL_BEFORE_LETTER_MS = 620;
@@ -3652,7 +3932,8 @@
   function noteSteer(heading) {
     if (!playing || paused || engine.isDead || engine.hasWon) return;
     if (overlayOpen && engine.mode !== "tutorial") return;
-    if (engine.mode === "tutorial" && (engine.curtain || engine.tutorialTour)) return;
+    if (engine.mode === "tutorial" && !engine.tutorialSteerReady) return;
+    if (engine.mode === "tutorial" && engine.curtain) return;
     if (engine.mode === "tutorial" && engine.introLock && !engine.tutorialHunt) return;
     if (engine.mode !== "tutorial" && tutorialLocked()) return;
     if (!engine.awaitingSteer) {
@@ -3722,8 +4003,7 @@
     return { w, h };
   }
 
-  // Daily career grows only by the increase in today's best. A checkpoint before
-  // the run is won does not lock the day; a win locks it so later attempts bank 0.
+  // Daily and career totals grow by each finished run's score.
   function tutorialLocked() {
     if (engine.mode === "tutorial" && engine.tutorialHunt && !engine.introLock && !engine.curtain) return false;
     return !!(engine.curtain || engine.introLock);
@@ -3789,7 +4069,7 @@
     if (!playing || engine.mode !== "tutorial") return;
     const retry = !!(opts && opts.retry);
     const reason = opts && opts.reason;
-    engine.tutorialHunt = true;
+    engine.tutorialHunt = retry;
     engine.tutorialHudOn = false;
     engine.tutorialHudHold = true;
     engine.tutorialRetryHint = false;
@@ -3888,6 +4168,7 @@
     hud.classList.add("hidden");
     tutorialSkip.classList.remove("hidden");
     markTutorialSeen();
+    audio.playClip(audio.url("E3", "aac", "Eating"));
   }
 
   function tutorialCopyVisible() {
@@ -3909,7 +4190,7 @@
   }
 
   function setTutorialSlowMo(on) {
-    if (on) {
+    if (on || document.documentElement.classList.contains("tutorial-exit")) {
       engine.timeScale = 0.2;
       audio.setRate(HINT_MUSIC_RATE);
       syncTutorialMuteEat();
@@ -4026,6 +4307,7 @@
     engine.curtain = false;
     engine.introLock = false;
     engine.tutorialHunt = true;
+    engine.tutorialSteerReady = true;
     engine.tutorialHudHold = true;
     engine.tutorialHudOn = false;
     engine.tutorialLetterAlpha = 1;
@@ -4034,7 +4316,6 @@
     engine.lastTimestamp = null;
     hud.classList.add("hidden");
     tutorialSkip.classList.remove("hidden");
-    audio.playBed();
     canvas.tabIndex = 0;
     try {
       canvas.focus({ preventScroll: true });
@@ -4099,10 +4380,11 @@
     engine.tutorialTour = true;
     engine.tutorialRetryHint = false;
     engine.tutorialHintReady = false;
+    engine.awaitingSteer = false;
     dismissTutorialPrompt();
     playTutorialLine("Congo! collect the rest of the letters to finish the word", {
       above: true,
-      hold: 900,
+      hold: 400,
       mid: revealTutorialBoxes,
       done: showTutorialHintPrompt,
     });
@@ -4123,7 +4405,7 @@
     if (!playing || engine.mode !== "tutorial") return;
     playTutorialLine("Tap {{hint}} or press E for hints and clues", {
       above: true,
-      hold: 1400,
+      hold: 400,
       begin() {
         engine.tutorialHintReady = true;
         pulseTutorialHudButton(hintBtn);
@@ -4136,7 +4418,7 @@
     if (!playing || engine.mode !== "tutorial") return;
     playTutorialLine("Tap {{purge}} or press C to spit out your wrong letters", {
       above: true,
-      hold: 1400,
+      hold: 400,
       begin() {
         pulseTutorialHudButton(purgeBtn);
       },
@@ -4148,7 +4430,7 @@
     if (!playing || engine.mode !== "tutorial") return;
     playTutorialLine("Tap {{boost}} or press Z for a short burst of speed", {
       above: true,
-      hold: 1400,
+      hold: 400,
       begin() {
         pulseTutorialHudButton(boostBtn);
       },
@@ -4160,7 +4442,7 @@
     if (!playing || engine.mode !== "tutorial") return;
     playTutorialLine("Tap {{pause}} or press Q/Space to pause the game.", {
       above: true,
-      hold: 1400,
+      hold: 400,
       begin() {
         pulseTutorialHudButton(pauseBtn);
       },
@@ -4182,7 +4464,9 @@
     engine.awaitingSteer = false;
     engine.lastTimestamp = null;
     engine.refreshCanPurge();
+    engine.tutorialBed = true;
     setTutorialSlowMo(false);
+    audio.playBed();
   }
 
   function onTutorialEdge() {
@@ -4247,15 +4531,31 @@
     });
   }
 
+  function fadeTutorialToHome() {
+    if (!playing || engine.mode !== "tutorial") return;
+    engine.tutorialMuteEat = true;
+    setTutorialSlowMo(true);
+    document.documentElement.classList.add("tutorial-exit");
+    showStartRoot();
+    start.classList.add("tutorial-home-in");
+    start.classList.remove("hidden");
+    tutorialQuoteTimer = setTimeout(goHome, 850);
+  }
+
   function onTutorialWin() {
     if (!playing || engine.mode !== "tutorial") return;
-    engine.tutorialTour = true;
-    engine.desiredHeading = null;
-    playTutorialLine("Nice! Now eat the remaining letters to finish the word.", {
-      above: true,
-      hold: 1800,
-      done: goHome,
-    });
+    engine.tutorialTour = false;
+    engine.tutorialMuteEat = true;
+    dismissTutorialPrompt();
+    hud.classList.add("hidden");
+    tutorialSkip.classList.add("hidden");
+    setTutorialSlowMo(true);
+    overEl.classList.add("tutorial-finish");
+    overEl.classList.remove("hidden", "win", "loss-in");
+    const lines = "Mighty wordsmith, Thy training is complete.\nThe serpent awaits.";
+    requestAnimationFrame(() => typeEpitaph(lines));
+    const typeMs = Math.max(0, [...lines].length - 1) * EPITAPH_TYPE_MS;
+    tutorialQuoteTimer = setTimeout(fadeTutorialToHome, typeMs + 1800);
   }
 
   function beginTutorialQuote() {
@@ -4290,6 +4590,7 @@
     audio.pauseAll();
     audio.stopBed();
     audio.stopLobby();
+    audio.playAmbience();
     playTutorialLine("At first, there was a letter.", {
       done() {
         tutorialQuoteTimer = setTimeout(revealTutorialLetter, TUTORIAL_BEFORE_LETTER_MS);
@@ -4297,32 +4598,75 @@
     });
   }
 
+  function supabaseHeaders(extra) {
+    return Object.assign({ apikey: SUPABASE_KEY }, extra || {});
+  }
+
+  function syncLeaderboardName() {
+    PlayerIdentity.ensure();
+    const playerId = PlayerIdentity.id;
+    const name = PlayerIdentity.name;
+    if (!playerId || !name) return;
+    fetch(`${SUPABASE_SCORES}?player_id=eq.${encodeURIComponent(playerId)}`, {
+      method: "PATCH",
+      headers: supabaseHeaders({
+        "Content-Type": "application/json",
+        Prefer: "return=minimal",
+      }),
+      body: JSON.stringify({ name }),
+    }).catch(() => {});
+  }
+
   function submitDailyLeaderboard(state) {
     if (!state || !state.dateKey || !state.word) return;
     const scoreValue = Math.max(0, Number(state.best) || 0);
     if (!(scoreValue > 0) && !state.locked) return;
     PlayerIdentity.ensure();
-    fetch(LEADERBOARD_API, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        playerId: PlayerIdentity.id,
-        name: PlayerIdentity.name,
-        dateKey: state.dateKey,
-        word: state.word,
-        score: scoreValue,
-        won: !!state.locked,
-      }),
-    }).catch(() => {});
+    const playerId = PlayerIdentity.id;
+    const dateKey = state.dateKey;
+    const row = {
+      date_key: dateKey,
+      player_id: playerId,
+      name: PlayerIdentity.name,
+      word: String(state.word || "").toLowerCase(),
+      score: scoreValue,
+      won: !!state.locked,
+      updated_at: Date.now(),
+    };
+    const jsonHeaders = supabaseHeaders({
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    });
+    const existingUrl = `${SUPABASE_SCORES}?date_key=eq.${encodeURIComponent(dateKey)}&player_id=eq.${encodeURIComponent(playerId)}&select=score`;
+    fetch(existingUrl, { headers: supabaseHeaders() })
+      .then((res) => (res.ok ? res.json() : Promise.reject()))
+      .then((rows) => {
+        const prev = Array.isArray(rows) && rows[0];
+        if (!prev) {
+          return fetch(SUPABASE_SCORES, {
+            method: "POST",
+            headers: jsonHeaders,
+            body: JSON.stringify(row),
+          });
+        }
+        return fetch(
+          `${SUPABASE_SCORES}?date_key=eq.${encodeURIComponent(dateKey)}&player_id=eq.${encodeURIComponent(playerId)}`,
+          { method: "PATCH", headers: jsonHeaders, body: JSON.stringify(row) }
+        );
+      })
+      .catch(() => {});
   }
 
-  function persistDailyScore() {
-    if (!playing || engine.mode !== "dailyWord" || !dailyRun) return 0;
+  function persistDailyScore(opts) {
+    if (!playing || engine.mode !== "dailyWord" || !dailyRun || dailyRun.scored) return 0;
+    const finished = engine.isDead || engine.hasWon;
+    if (!finished && !(opts && opts.force)) return 0;
     const won = !!engine.hasWon;
     const runScore = score.total(won, "dailyWord");
     const delta = DailyProgress.applyAttempt(runScore, won, dailyRun.dayIndex, dailyRun.dateKey);
+    dailyRun.scored = true;
     const state = DailyProgress.state;
-    if (state && (delta > 0 || won)) submitDailyLeaderboard(state);
+    if (state && (state.best > 0 || won)) submitDailyLeaderboard(state);
     return delta;
   }
 
@@ -4336,7 +4680,7 @@
       currentPuzzle = TUTORIAL_PUZZLE;
     } else if (mode === "dailyWord") {
       const progress = DailyProgress.ensure();
-      dailyRun = { dayIndex: progress.dayIndex, dateKey: progress.dateKey };
+      dailyRun = { dayIndex: progress.dayIndex, dateKey: progress.dateKey, scored: false };
       currentPuzzle = bank.puzzleByWord(progress.word) || { word: progress.word, hints: [] };
     } else {
       dailyRun = null;
@@ -4359,13 +4703,15 @@
       score.wordBonus += 10;
     };
     engine.onLetterEaten = () => audio.playEat(engine.mode === "classic");
-    engine.onFireworkBurst = () => audio.playEffect("win_fireworks");
+    engine.onFireworkBurst = () => audio.playWinFireworks();
     engine.onTutorialHuntMiss = () => restartTutorialHunt("letter");
     engine.onTutorialHuntHit = revealTutorialHud;
     engine.onTutorialHuntEdge = onTutorialEdge;
     engine.onTutorialWrongWord = onTutorialWrongWord;
     engine.onTutorialWin = onTutorialWin;
     hintIndex = 0;
+    midLineShown = false;
+    midLineActive = false;
     dailySpoilerRevealed = false;
     cancelHintTimer();
     hintLine.classList.add("hidden");
@@ -4374,6 +4720,7 @@
     playing = true;
     paused = false;
     overlayOpen = false;
+    lossOverlayAt = 0;
     canvas.tabIndex = 0;
     try {
       canvas.focus({ preventScroll: true });
@@ -4385,11 +4732,13 @@
     cancelEpitaphType();
     cancelWinFlash();
     overEl.classList.remove("win");
+    endLossFade();
     showStartRoot();
     start.classList.add("hidden");
     start.classList.remove("over-run");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
+    closeShareChoices();
     hud.classList.toggle("hidden", mode === "tutorial" && (!skipIntro || engine.introLock));
     hud.classList.remove("tutorial-hide-hint");
     lastNow = 0;
@@ -4409,6 +4758,8 @@
       if (mode === "tutorial") {
         engine.spawnTutorialOthers({ instant: true });
         engine.tutorialHunt = true;
+        engine.tutorialSteerReady = true;
+        engine.tutorialBed = true;
         engine.tutorialHudOn = true;
         engine.tutorialHintReady = true;
         engine.tutorialTour = false;
@@ -4421,7 +4772,9 @@
   }
 
   function goHome() {
-    persistDailyScore();
+    persistDailyScore({ force: true });
+    document.documentElement.classList.remove("tutorial-exit");
+    start.classList.remove("tutorial-home-in");
     clearTutorialQuote();
     engine.curtain = false;
     engine.introLock = false;
@@ -4429,11 +4782,13 @@
     playing = false;
     paused = false;
     overlayOpen = false;
+    lossOverlayAt = 0;
     pauseBtn.classList.remove("playing");
     pauseBtn.setAttribute("aria-label", "pause");
     cancelEpitaphType();
     cancelWinFlash();
-    overEl.classList.remove("win");
+    overEl.classList.remove("win", "tutorial-finish");
+    endLossFade();
     cancelHintTimer();
     hintLine.classList.add("hidden");
     hideDailySpoiler();
@@ -4442,6 +4797,7 @@
     hud.classList.remove("tutorial-hide-hint");
     pauseEl.classList.add("hidden");
     overEl.classList.add("hidden");
+    closeShareChoices();
     showStartRoot();
     start.classList.remove("hidden");
     start.classList.remove("over-run");
@@ -4463,8 +4819,12 @@
       ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     }
     overEl.classList.remove("hidden");
+    if (engine.hasWon) endLossFade();
+    else beginLossFade();
+    closeShareChoices();
     fillOverScreen(engine.hasWon, total, engine.epitaph || "", true);
     balanceScoreGaps();
+    warmShareImage();
     if (engine.hasWon) {
       hud.classList.add("hidden");
       playWinFlash();
@@ -4474,6 +4834,23 @@
       dailySpoilerRevealed = false;
       syncDailySpoiler();
     }
+  }
+
+  function endLossFade() {
+    overEl.removeEventListener("animationend", onLossFadeEnd);
+    overEl.classList.remove("loss-in");
+  }
+
+  function onLossFadeEnd(event) {
+    if (event.target !== overEl) return;
+    endLossFade();
+  }
+
+  function beginLossFade() {
+    endLossFade();
+    void overEl.offsetWidth;
+    overEl.classList.add("loss-in");
+    overEl.addEventListener("animationend", onLossFadeEnd);
   }
 
   function fillOverScreen(didWin, total, epitaph, type) {
@@ -4491,6 +4868,579 @@
       paintEpitaph(epitaphEl, lines);
     }
     if (!overEl.classList.contains("hidden")) balanceScoreGaps();
+  }
+
+  const SHARE_SIZE = 1080;
+  const SHARE_SITE = "https://www.snakespeare.xyz/";
+  const SHARE_TAUNTS = [
+    "Bethink thou canst doth better?",
+    "Beat this, if thou darest.",
+    "Wilt thou fare any better?",
+    "Prove thy wit greater than mine.",
+    "Thy turn, knave.",
+    "Canst thou endure longer?",
+    "Think thou art sharper?",
+    "Thy turn. Prove thyself sharper still.",
+    "Most would fare no better. Perhaps thou art most.",
+  ];
+  const SHARE_SCORE_DIGITS = ["0️⃣", "1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣"];
+  let sharingResult = false;
+  let shareImagePromise = null;
+  const overActions = document.getElementById("over-actions");
+  const shareActions = document.getElementById("share-actions");
+  const shareSocials = document.getElementById("share-socials");
+
+  function resetShareLabels(root) {
+    if (!root) return;
+    root.querySelectorAll("[data-label]").forEach((button) => {
+      button.textContent = button.dataset.label;
+    });
+  }
+
+  function openShareChoices() {
+    overActions.classList.add("hidden");
+    shareSocials.classList.add("hidden");
+    shareActions.classList.remove("hidden");
+  }
+
+  function openShareSocials() {
+    overActions.classList.add("hidden");
+    shareActions.classList.add("hidden");
+    shareSocials.classList.remove("hidden");
+  }
+
+  function closeShareChoices() {
+    shareActions.classList.add("hidden");
+    shareSocials.classList.add("hidden");
+    overActions.classList.remove("hidden");
+    resetShareLabels(shareActions);
+    resetShareLabels(shareSocials);
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function shareScoreDigits(total) {
+    const n = Math.trunc(Math.abs(Number(total) || 0));
+    const digits = String(n)
+      .split("")
+      .map((digit) => SHARE_SCORE_DIGITS[digit] || digit)
+      .join("");
+    return Number(total) < 0 ? `➖${digits}` : digits;
+  }
+
+  function shareCaptionParts() {
+    const taunt = pick(SHARE_TAUNTS);
+    const digits = shareScoreDigits(score.total(engine.hasWon, engine.mode));
+    return {
+      text: `${taunt}🐍\n${digits}\n${SHARE_SITE}`,
+      html: `<div>${escapeHtml(taunt)}🐍<br>${digits}<br><a href="${SHARE_SITE}">${SHARE_SITE}</a></div>`,
+    };
+  }
+
+  function sharePlatformUrl(url, caption) {
+    const text = caption && caption.text;
+    if (!text) return url;
+    if (url.includes("whatsapp")) return `https://web.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    if (url.includes("x.com") || url.includes("twitter.com")) {
+      return xComposeUrl(caption);
+    }
+    return url;
+  }
+
+  function shareClipboardItem(caption) {
+    const image = renderResultShareBlob();
+    const types = { "image/png": image };
+    if (caption) {
+      types["text/plain"] = Promise.resolve(new Blob([caption.text], { type: "text/plain" }));
+      types["text/html"] = Promise.resolve(new Blob([caption.html], { type: "text/html" }));
+    }
+    try {
+      return new ClipboardItem(types);
+    } catch (_) {
+      return new ClipboardItem({ "image/png": image });
+    }
+  }
+
+  function writeShareClipboard(caption) {
+    const mixed = shareClipboardItem(caption);
+    return navigator.clipboard.write([mixed]).catch(() => {
+      const imageOnly = new ClipboardItem({ "image/png": renderResultShareBlob() });
+      return navigator.clipboard.write([imageOnly]);
+    });
+  }
+
+  function flashShareLabel(button, label, duration) {
+    if (!button) return;
+    const previous = button.dataset.label || button.textContent;
+    button.dataset.label = previous;
+    button.textContent = label;
+    window.setTimeout(() => {
+      if (button.textContent === label) button.textContent = button.dataset.label || previous;
+    }, duration || 1400);
+  }
+
+  function xComposeUrl(caption) {
+    const text = caption && caption.text ? caption.text : "";
+    return `https://x.com/compose/post?text=${encodeURIComponent(text)}`;
+  }
+
+  function warmShareImage() {
+    shareImagePromise = new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    })
+      .then(() => renderResultShareBlob())
+      .catch(() => null);
+  }
+
+  function armXShare(button, caption) {
+    const text = caption || shareCaptionParts();
+    button.href = xComposeUrl(text);
+    button.dataset.xArmed = "1";
+    const ready = shareImagePromise || renderResultShareBlob();
+    shareImagePromise = null;
+    button._xWrite = ready
+      .then((blob) => {
+        if (!blob || !navigator.clipboard || typeof ClipboardItem !== "function") return false;
+        // X pastes one clipboard type. The caption is in the link, so the clipboard carries only the image.
+        return navigator.clipboard
+          .write([new ClipboardItem({ "image/png": blob })])
+          .then(() => true, () => false);
+      })
+      .catch(() => false);
+  }
+
+  function finishXShare(button, openAfterCopy) {
+    const write = button._xWrite || Promise.resolve(false);
+    button.dataset.xArmed = "";
+    button._xWrite = null;
+    warmShareImage();
+    write.then((ok) => {
+      flashShareLabel(button, ok ? "paste image" : "text only", 2400);
+      if (!openAfterCopy) return;
+      const tab = window.open(button.href, "_blank", "noopener");
+      if (tab) tab.opener = null;
+    });
+  }
+
+  function shareResultToX(button) {
+    if (sharingResult) return;
+    const caption = shareCaptionParts();
+    button.href = xComposeUrl(caption);
+    shareResultViaWebShare(caption).then((ok) => {
+      if (ok) return;
+      armXShare(button, caption);
+      finishXShare(button, true);
+    });
+  }
+
+  function shareView() {
+    const css = viewportSize();
+    const side = Math.max(1, Math.min(css.w, css.h));
+    return {
+      css,
+      x: (css.w - side) / 2,
+      y: (css.h - side) / 2,
+      side,
+      scale: SHARE_SIZE / side,
+    };
+  }
+
+  function shareMeasure() {
+    if (!shareMeasure.ctx) shareMeasure.ctx = document.createElement("canvas").getContext("2d");
+    return shareMeasure.ctx;
+  }
+
+  function applyShareFont(ctx, style, scale) {
+    const size = (parseFloat(style.fontSize) || 16) * scale;
+    ctx.font = `${style.fontStyle || "normal"} ${style.fontWeight || 400} ${size}px ${style.fontFamily}`;
+    ctx.fillStyle = style.color || INK;
+    try {
+      ctx.fontKerning = style.fontKerning === "none" ? "none" : "normal";
+    } catch (_) {
+      /* older canvas */
+    }
+    try {
+      const spacing = style.letterSpacing;
+      if (spacing && spacing !== "normal") {
+        const px = parseFloat(spacing);
+        ctx.letterSpacing = Number.isFinite(px) ? `${px * scale}px` : "0px";
+      } else ctx.letterSpacing = "0px";
+    } catch (_) {
+      /* older canvas */
+    }
+  }
+
+  function shareBaseline(style, rect, sample) {
+    const fontSize = parseFloat(style.fontSize) || 16;
+    const lineHeight = parseFloat(style.lineHeight);
+    const measure = shareMeasure();
+    measure.font = `${style.fontStyle || "normal"} ${style.fontWeight || 400} ${style.fontSize} ${style.fontFamily}`;
+    const metrics = measure.measureText(sample || "Hg");
+    const ascent = metrics.fontBoundingBoxAscent || metrics.actualBoundingBoxAscent || fontSize * 0.8;
+    const leading = Number.isFinite(lineHeight) ? (lineHeight - fontSize) / 2 : 0;
+    return rect.top + leading + ascent;
+  }
+
+  function fillShareText(ctx, text, x, y, scale) {
+    ctx.save();
+    ctx.shadowColor = CANVAS_COLOR;
+    ctx.shadowBlur = 16 * scale;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = scale;
+    ctx.fillText(text, x, y);
+    ctx.restore();
+    ctx.fillText(text, x, y);
+  }
+
+  function textLineRuns(textNode) {
+    const text = textNode.textContent || "";
+    const range = document.createRange();
+    const lines = [];
+    let start = 0;
+    let lineTop = null;
+    const push = (end) => {
+      if (end <= start) return;
+      const sample = text.slice(start, end);
+      if (!/\S/.test(sample)) return;
+      range.setStart(textNode, start);
+      range.setEnd(textNode, end);
+      const rect = range.getClientRects()[0] || range.getBoundingClientRect();
+      if (rect && rect.width > 0) lines.push({ text: sample, rect });
+    };
+    for (let i = 0; i < text.length; i++) {
+      if (text[i] === "\n") {
+        push(i);
+        start = i + 1;
+        lineTop = null;
+        continue;
+      }
+      range.setStart(textNode, i);
+      range.setEnd(textNode, i + 1);
+      const rect = range.getClientRects()[0];
+      if (!rect || rect.width <= 0) continue;
+      if (lineTop == null) lineTop = rect.top;
+      else if (rect.top > lineTop + 1) {
+        push(i);
+        start = i;
+        lineTop = rect.top;
+      }
+    }
+    push(text.length);
+    return lines;
+  }
+
+  function drawExactText(ctx, textNode, view, force) {
+    const parent = textNode.parentElement;
+    if (!parent) return;
+    const style = getComputedStyle(parent);
+    if (!force && (style.display === "none" || style.visibility === "hidden")) return;
+    applyShareFont(ctx, style, view.scale);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    textLineRuns(textNode).forEach((line) => {
+      const baseline = shareBaseline(style, line.rect, line.text);
+      const x = (line.rect.left - view.x) * view.scale;
+      const y = (baseline - view.y) * view.scale;
+      fillShareText(ctx, line.text, x, y, view.scale);
+    });
+  }
+
+  function drawExactCanvas(ctx, el, view) {
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    ctx.drawImage(
+      el,
+      (rect.left - view.x) * view.scale,
+      (rect.top - view.y) * view.scale,
+      rect.width * view.scale,
+      rect.height * view.scale
+    );
+  }
+
+  function shareCopyBounds() {
+    const rects = [];
+    const add = (el) => {
+      if (!el || el.classList.contains("hidden")) return;
+      const style = getComputedStyle(el);
+      if (style.display === "none") return;
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 || rect.height > 0) rects.push(rect);
+      el.querySelectorAll("canvas").forEach((canvasEl) => {
+        const canvasRect = canvasEl.getBoundingClientRect();
+        if (canvasRect.width > 0 || canvasRect.height > 0) rects.push(canvasRect);
+      });
+    };
+    add(overBanner);
+    add(overScore);
+    add(epitaphSizer);
+    if (!rects.length) return null;
+    let left = Infinity;
+    let top = Infinity;
+    let right = -Infinity;
+    let bottom = -Infinity;
+    rects.forEach((rect) => {
+      left = Math.min(left, rect.left);
+      top = Math.min(top, rect.top);
+      right = Math.max(right, rect.right);
+      bottom = Math.max(bottom, rect.bottom);
+    });
+    return { left, top, right, bottom };
+  }
+
+  function drawExactTree(ctx, node, view, force) {
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (/\S/.test(node.textContent || "")) drawExactText(ctx, node, view, force);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.classList.contains("over-menu")) return;
+    if (node.classList.contains("over-banner-sizer")) return;
+    if (!force && node.id === "epitaph-sizer") {
+      drawExactTree(ctx, node, view, true);
+      return;
+    }
+    if (node.id === "epitaph") return;
+    if (node.classList.contains("sr-only") || node.classList.contains("epitaph-initial")) return;
+    const style = getComputedStyle(node);
+    if (style.display === "none") return;
+    if (!force && style.visibility === "hidden") return;
+    if (node.tagName === "CANVAS") {
+      drawExactCanvas(ctx, node, view);
+      return;
+    }
+    for (const child of node.childNodes) drawExactTree(ctx, child, view, force);
+  }
+
+  function drawResultShareCard(ctx) {
+    const view = shareView();
+    const srcW = canvas.width;
+    const srcH = canvas.height;
+    if (srcW && srcH && view.css.w && view.css.h) {
+      ctx.drawImage(
+        canvas,
+        (view.x / view.css.w) * srcW,
+        (view.y / view.css.h) * srcH,
+        (view.side / view.css.w) * srcW,
+        (view.side / view.css.h) * srcH,
+        0,
+        0,
+        SHARE_SIZE,
+        SHARE_SIZE
+      );
+    } else {
+      ctx.fillStyle = CANVAS_COLOR;
+      ctx.fillRect(0, 0, SHARE_SIZE, SHARE_SIZE);
+    }
+    ctx.fillStyle = `rgba(${hexToRgb(CANVAS_COLOR)},0.62)`;
+    ctx.fillRect(0, 0, SHARE_SIZE, SHARE_SIZE);
+    const copy = overEl.querySelector(".over-copy");
+    if (copy) {
+      const box = shareCopyBounds();
+      ctx.save();
+      if (box) {
+        const cx = ((box.left + box.right) / 2 - view.x) * view.scale;
+        const cy = ((box.top + box.bottom) / 2 - view.y) * view.scale;
+        ctx.translate(SHARE_SIZE / 2 - cx, SHARE_SIZE / 2 - cy);
+      }
+      drawExactTree(ctx, copy, view);
+      ctx.restore();
+    }
+    drawShareCardCredit(ctx);
+  }
+
+  function shareStampDate() {
+    const stamp = new Date();
+    const year = stamp.getFullYear();
+    const month = String(stamp.getMonth() + 1).padStart(2, "0");
+    const day = String(stamp.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  }
+
+  function shareModeLabel() {
+    if (engine.mode === "dailyWord") return "daily";
+    if (engine.mode === "timeAttack") return "time attack";
+    if (engine.mode === "tutorial") return "tutorial";
+    return "classic";
+  }
+
+  function drawShareCardCredit(ctx) {
+    const label = `snakespeare.${shareModeLabel()}.${shareStampDate()}`;
+    const size = Math.round(SHARE_SIZE * 0.022);
+    const pad = Math.round(SHARE_SIZE * 0.028);
+    ctx.save();
+    ctx.font = `400 ${size}px ${FONT_NAME}`;
+    ctx.fillStyle = inkAlpha(0.25);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(label, SHARE_SIZE / 2, SHARE_SIZE - pad);
+    ctx.restore();
+  }
+
+  function renderResultShareBlob() {
+    const ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+    return ready.then(
+      () =>
+        new Promise((resolve, reject) => {
+          const out = document.createElement("canvas");
+          out.width = SHARE_SIZE;
+          out.height = SHARE_SIZE;
+          const g = out.getContext("2d");
+          if (!g) {
+            reject(new Error("share image failed"));
+            return;
+          }
+          drawResultShareCard(g);
+          out.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("share image failed"));
+          }, "image/png");
+        })
+    );
+  }
+
+  function isMobileShareDevice() {
+    const ua = navigator.userAgent || "";
+    if (/Mobi|Android|iPhone|iPod/i.test(ua)) return true;
+    if (/iPad/i.test(ua)) return true;
+    return navigator.maxTouchPoints > 1 && /Mac/i.test(ua);
+  }
+
+  function prefersNativeShare() {
+    return typeof navigator.share === "function" && isMobileShareDevice();
+  }
+
+  function shareResultFileName() {
+    PlayerIdentity.ensure();
+    const safe =
+      String(PlayerIdentity.name || "player")
+        .replace(/[\\/:*?"<>|]+/g, "")
+        .replace(/\s+/g, "-")
+        .replace(/-+/g, "-")
+        .replace(/^\.+/, "")
+        .slice(0, PLAYER_NAME_MAX) || "player";
+    return `${safe}-${shareStampDate()}.png`;
+  }
+
+  async function shareResultViaWebShare(caption) {
+    if (sharingResult) return true;
+    if (!prefersNativeShare()) return false;
+    sharingResult = true;
+    try {
+      const blob = await renderResultShareBlob();
+      const file = new File([blob], shareResultFileName(), { type: "image/png" });
+      const text = (caption && caption.text) || shareCaptionParts().text;
+      const payload = { files: [file], text };
+      if (navigator.canShare && !navigator.canShare(payload)) return false;
+      await navigator.share(payload);
+      return true;
+    } catch (err) {
+      if (err && err.name === "AbortError") return true;
+      return false;
+    } finally {
+      sharingResult = false;
+    }
+  }
+
+  function shareResultToPlatform(button, url) {
+    if (sharingResult) return;
+    const caption = shareCaptionParts();
+    shareResultViaWebShare(caption).then((ok) => {
+      if (ok) return;
+      if (!navigator.clipboard || typeof ClipboardItem !== "function") {
+        flashShareLabel(button, "unavailable");
+        return;
+      }
+      sharingResult = true;
+      const tab = window.open(sharePlatformUrl(url, caption), "_blank");
+      if (tab) tab.opener = null;
+      writeShareClipboard(caption).then(() => {
+        flashShareLabel(button, "copied");
+      }).catch(() => {
+        if (tab && !tab.closed) tab.close();
+        flashShareLabel(button, "unavailable");
+      }).finally(() => {
+        sharingResult = false;
+      });
+    });
+  }
+
+  function downloadShareFile(blob, name) {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  async function downloadResultImage() {
+    if (sharingResult) return;
+    sharingResult = true;
+    const name = shareResultFileName();
+    try {
+      let handle = null;
+      if (window.showSaveFilePicker) {
+        try {
+          handle = await window.showSaveFilePicker({
+            suggestedName: name,
+            types: [{ description: "PNG image", accept: { "image/png": [".png"] } }],
+          });
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          handle = null;
+        }
+      }
+      const blob = await renderResultShareBlob();
+      if (handle) {
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return;
+      }
+      downloadShareFile(blob, name);
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      try {
+        downloadShareFile(await renderResultShareBlob(), name);
+      } catch (_) {
+        /* keep the over screen up */
+      }
+    } finally {
+      sharingResult = false;
+    }
+  }
+
+  function copyResultImage() {
+    const button = document.getElementById("share-copy-btn");
+    if (sharingResult) return;
+    if (!navigator.clipboard || typeof ClipboardItem !== "function") {
+      flashShareLabel(button, "unavailable");
+      return;
+    }
+    sharingResult = true;
+    const caption = shareCaptionParts();
+    try {
+      shareClipboardItem(caption);
+    } catch (_) {
+      sharingResult = false;
+      flashShareLabel(button, "unavailable");
+      return;
+    }
+    writeShareClipboard(caption).then(() => {
+      flashShareLabel(button, "copied");
+    }).catch(() => {
+      flashShareLabel(button, "unavailable");
+    }).finally(() => {
+      sharingResult = false;
+    });
   }
 
   function textInk(el) {
@@ -4574,45 +5524,25 @@
   }
 
   function wrapEpitaph(text) {
-    const style = getComputedStyle(epitaphEl);
-    const ctx = wrapEpitaph.ctx || (wrapEpitaph.ctx = document.createElement("canvas").getContext("2d"));
-    const bodyFont = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    ctx.font = bodyFont;
-    const maxWidth = epitaphSlot.clientWidth;
-    if (!maxWidth) return text;
-    const measureBody = (value) => ctx.measureText(value).width;
-    const measureFirst = (value) => {
-      const letters = [...value];
-      const index = letters.findIndex((ch) => /\p{L}/u.test(ch));
-      if (index < 0) return measureBody(value);
-      return measureBody(letters.slice(0, index).join("") + letters.slice(index + 1).join(""));
-    };
     return text
       .split("\n")
-      .map((line, index) => wrapEpitaphLine(line, maxWidth, index === 0 ? measureFirst : measureBody))
+      .map((line) => wrapEpitaphLine(line))
       .join("\n");
   }
 
-  function wrapEpitaphLine(line, maxWidth, measure) {
+  function wrapEpitaphLine(line) {
     const words = line.trim().split(/\s+/).filter(Boolean);
-    if (words.length < 6) return words.join(" ");
-    const lines = [];
-    let current = [];
-    for (let i = 0; i < words.length; i++) {
-      const word = words[i];
-      const trial = current.concat(word).join(" ");
-      const remainingAfter = words.length - (i + 1);
-      const fits = !current.length || measure(trial) <= maxWidth;
-      const canBreak = current.length >= 3 && remainingAfter >= 3;
-      if (fits || !canBreak) {
-        current.push(word);
-        continue;
+    if (words.length <= 5) return words.join(" ");
+    let splitAt = Math.ceil(words.length / 2);
+    const from = Math.max(1, splitAt - 2);
+    const to = Math.min(words.length - 1, splitAt + 1);
+    for (let i = from; i <= to; i++) {
+      if (/[.!?,]$/.test(words[i - 1])) {
+        splitAt = i;
+        break;
       }
-      lines.push(current.join(" "));
-      current = [word];
     }
-    if (current.length) lines.push(current.join(" "));
-    return lines.join("\n");
+    return `${words.slice(0, splitAt).join(" ")}\n${words.slice(splitAt).join(" ")}`;
   }
 
   function playWinFlash() {
@@ -5156,7 +6086,7 @@
         0.42 * (glyph.opacity ?? 1)
       );
     }
-    for (const floater of engine.floaters) {
+    if (!engine.hasWon) for (const floater of engine.floaters) {
       if (floater.isCollected) continue;
       if (!engine.inView(floater.position, 80)) continue;
       const breathe = trippyLetterScale(time, floater.pulsePhase || (floater.pulsePhase = Math.random() * TAU));
@@ -5218,6 +6148,7 @@
   }
 
   function drawFloaters() {
+    if (engine.hasWon) return;
     const time = frameTime || performance.now() / 1000;
     for (const floater of engine.floaters) {
       if (floater.isCollected) continue;
@@ -5382,7 +6313,7 @@
     boostBtn.classList.toggle("dim", !engine.canBoost);
     purgeBtn.classList.toggle("dim", !(engine.mode === "tutorial" && engine.tutorialTour) && !engine.canPurge);
     hintBtn.classList.toggle("dim", engine.mode === "classic");
-    hintBtn.classList.toggle("lit", engine.mode !== "classic" && !hintLine.classList.contains("hidden"));
+    hintBtn.classList.toggle("lit", engine.mode !== "classic" && !midLineActive && !hintLine.classList.contains("hidden"));
     const isClassic = engine.mode === "classic";
     const isTimeAttack = engine.mode === "timeAttack";
     const isTutorial = engine.mode === "tutorial";
@@ -5435,13 +6366,17 @@
         if (engine.hasWon) {
           audio.playEffect("win");
           audio.setRate(BOOST_MUSIC_RATE);
-        } else {
+          showOver();
+        } else if (!lossOverlayAt) {
           audio.playEffect("die");
           audio.setRate(HINT_MUSIC_RATE);
+          lossOverlayAt = now + LOSS_OVERLAY_DELAY;
+        } else if (now >= lossOverlayAt) {
+          showOver();
         }
-        showOver();
       } else if (!engine.isDead && !engine.hasWon) {
         syncMusicRate();
+        maybeShowMidLine();
       }
     }
     if (settings.chroma !== false && settings.trippy) applyChroma();
@@ -5470,6 +6405,8 @@
     syncSettingsUI();
     showStartScreen("settings");
     overEl.classList.add("hidden");
+    endLossFade();
+    closeShareChoices();
     start.classList.add("over-run");
     start.classList.remove("hidden");
   }
@@ -5549,12 +6486,38 @@
     scheduleHintHide(hintRemaining || HINT_HOLD);
   }
 
+  function atHalfway() {
+    if (engine.mode === "dailyWord") {
+      const total = engine.word.length;
+      return total > 0 && engine.revealedSlots.size * 2 >= total;
+    }
+    if (engine.mode === "classic") {
+      const goal = engine.classicLetterGoal;
+      if (!goal) return false;
+      return (goal - engine.classicLettersRemaining) * 2 >= goal;
+    }
+    if (engine.mode === "timeAttack") return engine.wordsScored.length >= 2;
+    return false;
+  }
+
+  function maybeShowMidLine() {
+    if (midLineShown || midLineActive || !playing || paused || overlayOpen) return;
+    if (engine.awaitingSteer || engine.isDead || engine.hasWon || engine.mode === "tutorial") return;
+    if (!atHalfway() || !hintLine.classList.contains("hidden")) return;
+    midLineShown = true;
+    midLineActive = true;
+    hintLine.textContent = pickEpitaph(MID_LINES);
+    hintLine.classList.remove("hidden");
+    scheduleHintHide(HINT_HOLD);
+  }
+
   function toggleHint() {
     if (!playing || paused || engine.awaitingSteer || engine.mode === "classic" || engine.isDead || engine.hasWon) return;
     if (engine.mode === "tutorial") {
       cycleTutorialHint();
       return;
     }
+    if (midLineActive) clearHint();
     if (!hintLine.classList.contains("hidden")) return;
     audio.playEffect("Hint");
     if (engine.mode === "timeAttack") {
@@ -5604,6 +6567,7 @@
   function clearHint() {
     cancelHintTimer();
     hintRemaining = 0;
+    midLineActive = false;
     hintLine.classList.add("hidden");
     if (!engine.isDead && !engine.hasWon) {
       if (tutorialCopyVisible()) {
@@ -5649,7 +6613,6 @@
       !paused &&
       !engine.isDead &&
       !engine.hasWon &&
-      (engine.mode !== "tutorial" || !engine.tutorialTour) &&
       (overlayOpen ? engine.mode === "tutorial" : true);
     if (canSteerNow && eventHeading != null) {
       noteSteer(eventHeading);
@@ -5713,6 +6676,7 @@
   canvas.addEventListener("pointercancel", endPointerSteer);
 
   function clearHintOnMove(key) {
+    if (midLineActive) return;
     if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "w", "a", "s", "d", "W", "A", "S", "D"].includes(key)) {
       if (engine.isWordHunt()) clearHint();
     }
@@ -5759,38 +6723,14 @@
 
   let scoreTableSeq = 0;
 
-  function paintScoreLocal(table, youHtml, career, todayHtml) {
-    table.innerHTML = [
-      `<div class="score-row"><span>${youHtml}</span><span>${career}</span></div>`,
-      `<div class="score-section">today</div>`,
-      todayHtml,
-    ].join("");
-  }
-
-  function paintTodayRows(data) {
-    const top = data && Array.isArray(data.top) ? data.top : [];
-    const rows = [];
-    if (!top.length) {
-      rows.push(`<div class="score-row"><span>—</span><span></span></div>`);
-    } else {
-      top.forEach((entry) => {
-        const name = escapeHtml(entry.name || "—");
-        const scoreValue = Number(entry.score) || 0;
-        const rank = Number(entry.rank) || 0;
-        const mine = entry.mine ? " mine" : "";
-        rows.push(
-          `<div class="score-row${mine}"><span>${rank} ${name}</span><span>${scoreValue}</span></div>`
-        );
-      });
-    }
-    const me = data && data.you;
-    const inTop = top.some((entry) => entry.mine);
-    if (me && !inTop) {
-      rows.push(
-        `<div class="score-row mine"><span>${Number(me.rank) || "—"} ${escapeHtml(me.name || PlayerIdentity.name || "you")}</span><span>${Number(me.score) || 0}</span></div>`
-      );
-    }
-    return rows.join("");
+  function syncStreakUI() {
+    const el = document.getElementById("score-streak");
+    if (!el) return;
+    const streak = DailyStreak.ensure();
+    const current = streak.current | 0;
+    const max = streak.max | 0;
+    el.textContent = `${current} / ${max}`;
+    el.setAttribute("aria-label", `streak ${current}, max ${max}`);
   }
 
   function renderScoreTable() {
@@ -5798,25 +6738,32 @@
     PlayerIdentity.ensure();
     const career = ScoreBoard.career();
     const youHtml = escapeHtml(PlayerIdentity.name || "you");
-    paintScoreLocal(table, youHtml, career, `<div class="score-row"><span>…</span><span></span></div>`);
+    syncStreakUI();
+    const localRow = `<div class="score-row"><span>${youHtml}</span><span>${career}</span></div>`;
+    table.innerHTML = localRow;
     const seq = ++scoreTableSeq;
     const dateKey = DailyClock.dateKey();
     const playerId = PlayerIdentity.id || "";
     fetch(
-      `${LEADERBOARD_API}?date=${encodeURIComponent(dateKey)}&playerId=${encodeURIComponent(playerId)}`
+      `${SUPABASE_SCORES}?date_key=eq.${encodeURIComponent(dateKey)}&select=name,score,player_id&order=score.desc,updated_at.asc&limit=20`,
+      { headers: supabaseHeaders() }
     )
       .then((res) => {
         if (!res.ok) throw new Error("leaderboard");
         return res.json();
       })
-      .then((data) => {
+      .then((rows) => {
         if (seq !== scoreTableSeq || startScreen !== "score") return;
-        paintScoreLocal(table, youHtml, career, paintTodayRows(data));
+        const extra = (Array.isArray(rows) ? rows : [])
+          .filter((entry) => entry.player_id !== playerId)
+          .map((entry) => {
+            const name = escapeHtml(entry.name || "—");
+            const scoreValue = Number(entry.score) || 0;
+            return `<div class="score-row"><span>${name}</span><span>${scoreValue}</span></div>`;
+          });
+        table.innerHTML = [localRow].concat(extra).join("");
       })
-      .catch(() => {
-        if (seq !== scoreTableSeq || startScreen !== "score") return;
-        paintScoreLocal(table, youHtml, career, `<div class="score-row"><span>—</span><span></span></div>`);
-      });
+      .catch(() => {});
   }
 
   function syncUsernameUI() {
@@ -5829,8 +6776,7 @@
     audio.playClick();
     PlayerIdentity.setName(usernameInput.value);
     syncUsernameUI();
-    const dailyState = DailyProgress.state || DailyProgress.load();
-    if (dailyState && (dailyState.best > 0 || dailyState.locked)) submitDailyLeaderboard(dailyState);
+    syncLeaderboardName();
     showStartScreen("gameplay");
   }
 
@@ -6027,6 +6973,57 @@
     audio.playClick();
     startRun(currentMode, currentMode === "tutorial" ? { skipIntro: true } : undefined);
   });
+  document.getElementById("over-share-btn").addEventListener("click", () => {
+    audio.playClick();
+    openShareChoices();
+  });
+  document.getElementById("share-download-btn").addEventListener("click", () => {
+    audio.playClick();
+    downloadResultImage();
+  });
+  document.getElementById("share-copy-btn").addEventListener("click", () => {
+    audio.playClick();
+    copyResultImage();
+  });
+  document.getElementById("share-socials-btn").addEventListener("click", () => {
+    audio.playClick();
+    openShareSocials();
+  });
+  document.getElementById("share-whatsapp-btn").addEventListener("click", (event) => {
+    audio.playClick();
+    shareResultToPlatform(event.currentTarget, "https://web.whatsapp.com/");
+  });
+  document.getElementById("share-instagram-btn").addEventListener("click", (event) => {
+    audio.playClick();
+    shareResultToPlatform(event.currentTarget, "https://www.instagram.com/");
+  });
+  document.getElementById("share-x-btn").addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || prefersNativeShare()) return;
+    armXShare(event.currentTarget);
+  });
+  document.getElementById("share-x-btn").addEventListener("click", (event) => {
+    audio.playClick();
+    const button = event.currentTarget;
+    event.preventDefault();
+    if (prefersNativeShare()) {
+      shareResultToX(button);
+      return;
+    }
+    if (button.dataset.xArmed !== "1") armXShare(button);
+    finishXShare(button, true);
+  });
+  document.getElementById("share-discord-btn").addEventListener("click", (event) => {
+    audio.playClick();
+    shareResultToPlatform(event.currentTarget, "https://discord.com/channels/@me");
+  });
+  document.getElementById("share-socials-back-btn").addEventListener("click", () => {
+    audio.playClick();
+    openShareChoices();
+  });
+  document.getElementById("share-back-btn").addEventListener("click", () => {
+    audio.playClick();
+    closeShareChoices();
+  });
   document.getElementById("over-home-btn").addEventListener("click", () => {
     audio.playClick();
     goHome();
@@ -6034,6 +7031,15 @@
   document.getElementById("over-settings-btn").addEventListener("click", () => {
     audio.playClick();
     openOverSettings();
+  });
+
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType && event.pointerType !== "mouse") return;
+    const btn = event.target.closest(".text-btn, .check-btn, .theme-option");
+    if (!btn) return;
+    const from = event.relatedTarget;
+    if (from && btn.contains(from)) return;
+    audio.playClick();
   });
 
   window.addEventListener("pagehide", () => {
@@ -6054,7 +7060,8 @@
       audio.pauseAll();
       return;
     }
-    if (playing && !paused && !tutorialLocked()) audio.resumeBed();
+    if (playing && !paused && engine.mode === "tutorial" && !engine.tutorialBed) audio.resumeAmbience();
+    else if (playing && !paused && !tutorialLocked()) audio.resumeBed();
     else if (!playing) audio.playLobby();
     else audio.ensureGraph();
   });
@@ -6097,6 +7104,7 @@
   function onDailyRollover() {
     if (!(playing && engine.mode === "dailyWord" && dailyRun)) {
       DailyProgress.ensure();
+      DailyStreak.ensure();
     }
     scheduleDailyRollover();
   }
@@ -6114,6 +7122,7 @@
       audio.stopLobby();
     }
     DailyProgress.ensure();
+    DailyStreak.ensure();
     PlayerIdentity.ensure();
     scheduleDailyRollover();
     applyChroma();
