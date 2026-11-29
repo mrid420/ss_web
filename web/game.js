@@ -5403,7 +5403,7 @@
     lockShareType(bannerSizer, 88);
     lockShareType(banner, 88);
     lockShareType(scoreEl, 120);
-    lockShareType(sizer, 36);
+    lockShareType(sizer, shareEpitaphSize());
     sizer.style.lineHeight = "1.25";
     sizer.style.fontFamily = '"EB Garamond", Palatino, "Palatino Linotype", serif';
     paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
@@ -5607,6 +5607,10 @@
 
   const SHARE_EPITAPH_FAMILY = '"EB Garamond", Palatino, "Palatino Linotype", serif';
 
+  function shareEpitaphSize() {
+    return isMobileShareDevice() ? 48 : 36;
+  }
+
   function shareTypeMetrics(weight, size, family, text, spacing) {
     const measure = shareMeasure();
     measure.font = `${weight} ${size}px ${family}`;
@@ -5685,16 +5689,16 @@
     };
   }
 
-  function shareEpitaphLineWidth(line, drop) {
+  function shareEpitaphLineWidth(line, drop, size) {
     if (line.kind === "cap" && drop) {
       return (
-        shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, line.prefix, 0).width +
+        shareTypeMetrics(500, size, SHARE_EPITAPH_FAMILY, line.prefix, 0).width +
         drop.layoutWidth +
         drop.marginRight +
-        shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, line.text, 0).width
+        shareTypeMetrics(500, size, SHARE_EPITAPH_FAMILY, line.text, 0).width
       );
     }
-    return shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, line.text, 0).width;
+    return shareTypeMetrics(500, size, SHARE_EPITAPH_FAMILY, line.text, 0).width;
   }
 
   function drawShareCardCopy(ctx, root) {
@@ -5703,13 +5707,14 @@
     const showScore = !!(scoreEl && !scoreEl.classList.contains("hidden") && /\S/.test(scoreEl.textContent || ""));
     const scoreText = showScore ? scoreEl.textContent : "";
     const model = shareEpitaphModel(root.querySelector(".epitaph-sizer"));
+    const epitaphSize = shareEpitaphSize();
     const bannerSpacing = -0.03 * 88;
     const scoreSpacing = -0.05 * 120;
     const banner = shareTypeMetrics(400, 88, FONT_NAME, bannerText, bannerSpacing);
     const score = showScore ? shareTypeMetrics(600, 120, FONT_NAME, scoreText, scoreSpacing) : null;
     const bannerLh = 88 * 0.95;
     const scoreLh = 120 * 0.9;
-    const epiLh = 36 * 1.25;
+    const epiLh = epitaphSize * 1.25;
     const gap = 24;
     const bannerBaseline = (bannerLh - 88) / 2 + banner.ascent;
     let scoreBaseline = score ? bannerLh + gap + (scoreLh - 120) / 2 + score.ascent : 0;
@@ -5718,16 +5723,16 @@
     let epiLineTop = bannerLh + (score ? gap + scoreLh + gap : gap);
     if (score && model.drop && model.body) {
       const above = scoreBaseline - score.inkAscent - (bannerBaseline + banner.inkDescent);
-      const bodyFont = shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, "Hg", 0);
+      const bodyFont = shareTypeMetrics(500, epitaphSize, SHARE_EPITAPH_FAMILY, "Hg", 0);
       const firstLine = model.lines[0];
-      const firstWidth = firstLine ? shareEpitaphLineWidth(firstLine, model.drop) : 0;
-      const firstBaseline = epiLineTop + (epiLh - 36) / 2 + bodyFont.ascent;
+      const firstWidth = firstLine ? shareEpitaphLineWidth(firstLine, model.drop, epitaphSize) : 0;
+      const firstBaseline = epiLineTop + (epiLh - epitaphSize) / 2 + bodyFont.ascent;
       const canvasTop = firstBaseline - model.drop.above;
       const scoreLeft = -score.width / 2;
       const scoreRight = score.width / 2;
       const overlaps = (left, right) => right > scoreLeft + 8 && left < scoreRight - 8;
       const lineLeft = -firstWidth / 2;
-      const prefixW = firstLine ? shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, firstLine.prefix || "", 0).width : 0;
+      const prefixW = firstLine ? shareTypeMetrics(500, epitaphSize, SHARE_EPITAPH_FAMILY, firstLine.prefix || "", 0).width : 0;
       const capLeft = lineLeft + prefixW;
       const tops = [];
       if (overlaps(lineLeft, lineLeft + firstWidth)) tops.push(epiLineTop);
@@ -5743,8 +5748,8 @@
     }
     scoreBaseline += scoreShift;
     epiLineTop += scoreShift + slotShift;
-    const bodyFont = shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, "Hg", 0);
-    const firstBaseline = epiLineTop + (epiLh - 36) / 2 + bodyFont.ascent;
+    const bodyFont = shareTypeMetrics(500, epitaphSize, SHARE_EPITAPH_FAMILY, "Hg", 0);
+    const firstBaseline = epiLineTop + (epiLh - epitaphSize) / 2 + bodyFont.ascent;
     let left = banner.width ? -banner.width / 2 : 0;
     let right = banner.width ? banner.width / 2 : 0;
     let top = 0;
@@ -5755,14 +5760,14 @@
       bottom = Math.max(bottom, bannerLh + gap + scoreShift + scoreLh);
     }
     model.lines.forEach((line, index) => {
-      const width = shareEpitaphLineWidth(line, model.drop);
+      const width = shareEpitaphLineWidth(line, model.drop, epitaphSize);
       const baseline = firstBaseline + index * epiLh;
       left = Math.min(left, -width / 2);
       right = Math.max(right, width / 2);
       top = Math.min(top, epiLineTop + index * epiLh);
       bottom = Math.max(bottom, epiLineTop + (index + 1) * epiLh);
       if (line.kind === "cap" && model.drop) {
-        const prefixW = shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, line.prefix || "", 0).width;
+        const prefixW = shareTypeMetrics(500, epitaphSize, SHARE_EPITAPH_FAMILY, line.prefix || "", 0).width;
         const capLeft = -width / 2 + prefixW;
         top = Math.min(top, baseline - model.drop.above);
         bottom = Math.max(bottom, baseline - model.drop.above + model.drop.cssH);
@@ -5781,14 +5786,14 @@
       fillShareText(ctx, scoreText, offsetX - score.width / 2, offsetY + scoreBaseline, 1);
     }
     model.lines.forEach((line, index) => {
-      const width = shareEpitaphLineWidth(line, model.drop);
+      const width = shareEpitaphLineWidth(line, model.drop, epitaphSize);
       const baseline = offsetY + firstBaseline + index * epiLh;
       let x = offsetX - width / 2;
-      applyShareType(ctx, 500, 36, SHARE_EPITAPH_FAMILY, 0);
+      applyShareType(ctx, 500, epitaphSize, SHARE_EPITAPH_FAMILY, 0);
       if (line.kind === "cap" && model.drop) {
         if (/\S/.test(line.prefix || "")) {
           fillShareText(ctx, line.prefix, x, baseline, 1);
-          x += shareTypeMetrics(500, 36, SHARE_EPITAPH_FAMILY, line.prefix, 0).width;
+          x += shareTypeMetrics(500, epitaphSize, SHARE_EPITAPH_FAMILY, line.prefix, 0).width;
         }
         ctx.drawImage(model.drop.canvas, x, baseline - model.drop.above, model.drop.cssW, model.drop.cssH);
         x += model.drop.layoutWidth + model.drop.marginRight;
