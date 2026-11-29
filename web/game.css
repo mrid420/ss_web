@@ -47,6 +47,7 @@ body {
   height: 100%;
   overflow: hidden;
   background: var(--canvas);
+  cursor: pointer;
 }
 
 html.retro,
@@ -358,6 +359,7 @@ html.retro.black-canvas .vhs-roll {
   height: 100%;
   background: var(--canvas);
   touch-action: none;
+  cursor: pointer;
 }
 
 #hud {
@@ -1140,7 +1142,7 @@ html.invert #tutorial-keys {
   justify-content: flex-end;
   padding: 0 0 40px var(--menu-left);
   background: transparent;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 html.tutorial-exit #playfield,
@@ -1663,7 +1665,7 @@ h2 {
 
 #share-stage {
   position: fixed;
-  left: -12000px;
+  left: 0;
   top: 0;
   width: 1080px;
   height: 1080px;
@@ -1671,11 +1673,19 @@ h2 {
   padding: 0;
   overflow: visible;
   pointer-events: none;
+  opacity: 0;
+  z-index: -1;
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   color: var(--ink);
   font-family: var(--font);
+}
+
+#share-stage,
+#share-stage * {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
 }
 
 #share-stage .over-copy {
@@ -1693,7 +1703,7 @@ h2 {
 
 #share-stage .over-banner-sizer,
 #share-stage .over-banner-slot .over-banner {
-  font-size: 88px;
+  font-size: 88px !important;
 }
 
 #share-stage .over-banner-slot .over-banner {
@@ -1712,7 +1722,7 @@ h2 {
   margin: 0;
   color: var(--ink);
   font-weight: 600;
-  font-size: 120px;
+  font-size: 120px !important;
   line-height: 0.9;
   letter-spacing: -0.05em;
   text-align: center;
@@ -1723,7 +1733,7 @@ h2 {
 #share-stage .epitaph {
   margin: 0;
   font-family: "EB Garamond", Palatino, "Palatino Linotype", serif;
-  font-size: 36px;
+  font-size: 36px !important;
   font-weight: 500;
   line-height: 1.25;
   text-align: center;

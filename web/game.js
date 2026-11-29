@@ -3134,11 +3134,12 @@
       this.lobby.loop = true;
       this.lobby.preload = "auto";
       this.lobby.muted = true;
-      this.lobby.volume = 0;
+      this.lobby.volume = LOOP_VOLUME;
       this.lobby.setAttribute("playsinline", "");
       this.lobby.setAttribute("webkit-playsinline", "");
       this.lobby.crossOrigin = "anonymous";
       this.ambience = this.looping(this.url("tut_ambience", "m4a"));
+      this.ambience.muted = true;
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
       if (!this.lobby.isConnected) document.body.append(this.bed, this.lobby, this.ambience);
       else document.body.append(this.bed, this.ambience);
@@ -3531,15 +3532,19 @@
       this.lobby.volume = LOOP_VOLUME;
     }
 
+    hearAmbience() {
+      this.ambience.muted = false;
+      this.ambience.removeAttribute("muted");
+      this.ambience.volume = TUT_AMBIENCE_VOLUME;
+    }
+
     playLobby() {
       this.stopBed();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
+      this.lobby.volume = LOOP_VOLUME;
       if (this.unlocked) this.hearLobby();
-      else {
-        this.lobby.muted = true;
-        this.lobby.volume = 0;
-      }
+      else this.lobby.muted = true;
       this.playMedia(this.lobby);
     }
 
@@ -3564,9 +3569,10 @@
       this.stopLobby();
       this.stopBed();
       if (SOUND_OFF || !this.musicEnabled) return;
-      if (this.unlocked) this.ensureGraph();
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      if (this.ambience.paused) this.playMedia(this.ambience);
+      if (this.unlocked) this.hearAmbience();
+      else this.ambience.muted = true;
+      this.playMedia(this.ambience);
     }
 
     stopAmbience() {
@@ -3578,9 +3584,10 @@
 
     resumeAmbience() {
       if (SOUND_OFF || !this.musicEnabled) return;
-      if (this.unlocked) this.ensureGraph();
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      if (this.ambience.paused) this.playMedia(this.ambience);
+      if (this.unlocked) this.hearAmbience();
+      else this.ambience.muted = true;
+      this.playMedia(this.ambience);
     }
 
     playEffect(name, ext = "aac") {
@@ -5351,28 +5358,53 @@
     };
   }
 
+  function lockShareType(el, size) {
+    if (!el) return;
+    el.style.fontSize = `${size}px`;
+    el.style.webkitTextSizeAdjust = "100%";
+    el.style.textSizeAdjust = "100%";
+  }
+
   function fillShareStage() {
     const stage = document.getElementById("share-stage");
-    const live = overEl.querySelector(".over-copy");
-    const copy = live.cloneNode(true);
-    copy.querySelector(".over-menu")?.remove();
-    copy.querySelectorAll("[id]").forEach((el) => el.removeAttribute("id"));
-    const slot = copy.querySelector(".epitaph-slot");
-    if (slot) {
-      const paras = [...slot.querySelectorAll(":scope > p")];
-      paras.slice(1).forEach((el) => el.remove());
-      const sizer = paras[0];
-      if (sizer) {
-        sizer.style.visibility = "visible";
-        sizer.style.position = "relative";
-      }
+    const copy = document.createElement("div");
+    copy.className = "over-copy";
+
+    const bannerText = overBanner.textContent || (engine.hasWon ? "Victory!" : "Vanquished!");
+    const bannerSlot = document.createElement("p");
+    bannerSlot.className = "over-banner-slot";
+    const bannerSizer = document.createElement("span");
+    bannerSizer.className = "over-banner-sizer";
+    bannerSizer.setAttribute("aria-hidden", "true");
+    bannerSizer.textContent = bannerText;
+    const banner = document.createElement("span");
+    banner.className = "over-banner";
+    banner.textContent = bannerText;
+    bannerSlot.append(bannerSizer, banner);
+
+    const scoreEl = document.createElement("p");
+    scoreEl.className = "over-score";
+    if (engine.mode === "tutorial") {
+      scoreEl.classList.add("hidden");
+    } else {
+      scoreEl.textContent = overScore.textContent || String(score.total(engine.hasWon, engine.mode));
     }
+
+    const epitaphSlotEl = document.createElement("div");
+    epitaphSlotEl.className = "epitaph-slot";
+    const sizer = document.createElement("p");
+    sizer.className = "epitaph-sizer";
+    sizer.setAttribute("aria-hidden", "true");
+    epitaphSlotEl.append(sizer);
+
+    copy.append(bannerSlot, scoreEl, epitaphSlotEl);
     stage.replaceChildren(copy);
-    const sizer = copy.querySelector(".epitaph-slot > p");
-    if (sizer) {
-      sizer.classList.add("epitaph-sizer");
-      paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
-    }
+
+    lockShareType(bannerSizer, 88);
+    lockShareType(banner, 88);
+    lockShareType(scoreEl, 120);
+    lockShareType(sizer, 36);
+    paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
     void stage.offsetWidth;
     balanceShareGaps(copy);
     return copy;
@@ -7459,21 +7491,20 @@
   });
 
   function resumeGameAudio() {
-    if (!playing) {
-      audio.unlock({ deferGraph: true });
-      audio.playLobby();
-      audio.ensureGraph();
-      return;
+    audio.unlock({ deferGraph: true });
+    if (!playing) audio.playLobby();
+    else if (!paused && engine.mode === "tutorial" && !engine.tutorialBed) {
+      audio.stopLobby();
+      audio.resumeAmbience();
+    } else if (!paused) {
+      audio.stopLobby();
+      audio.resumeBed();
     }
-    audio.unlock();
-    if (paused) return;
-    audio.stopLobby();
-    if (engine.mode === "tutorial" && !engine.tutorialBed) audio.resumeAmbience();
-    else audio.resumeBed();
+    audio.ensureGraph();
   }
 
-  ["pointerdown", "touchstart", "touchend", "click"].forEach((type) => {
-    window.addEventListener(type, resumeGameAudio, { passive: true });
+  ["pointerdown", "pointerup", "touchstart", "touchend", "click", "keydown"].forEach((type) => {
+    document.addEventListener(type, resumeGameAudio, { capture: true, passive: true });
   });
 
   document.addEventListener("visibilitychange", () => {
