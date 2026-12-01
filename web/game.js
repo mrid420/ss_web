@@ -5089,6 +5089,7 @@
     closeShareChoices();
     fillOverScreen(engine.hasWon, total, engine.epitaph || "", true);
     balanceScoreGaps();
+    refreshShareTaunt();
     warmShareImage();
     if (engine.hasWon) {
       hud.classList.add("hidden");
@@ -5137,7 +5138,12 @@
 
   const SHARE_SIZE = 1080;
   const SHARE_FRAME_INSET = Math.round(SHARE_SIZE * 0.032);
+  const SHARE_BANNER_SIZE = 110;
+  const SHARE_SCORE_SIZE = 150;
+  const SHARE_EPITAPH_SIZE = 46;
   const SHARE_SITE = "https://www.snakespeare.xyz/";
+  const SHARE_SITE_LABEL = "www.snakespeare.xyz";
+  let shareCardTaunt = "";
   const SHARE_TAUNTS = [
     "Bethink thou canst doth better?",
     "Beat this, if thou darest.",
@@ -5240,8 +5246,17 @@
     return Number(total) < 0 ? `➖${digits}` : digits;
   }
 
+  function refreshShareTaunt() {
+    shareCardTaunt = pick(SHARE_TAUNTS);
+    return shareCardTaunt;
+  }
+
+  function ensureShareTaunt() {
+    return shareCardTaunt || refreshShareTaunt();
+  }
+
   function shareCaptionParts() {
-    const taunt = pick(SHARE_TAUNTS);
+    const taunt = ensureShareTaunt();
     const digits = shareScoreDigits(score.total(engine.hasWon, engine.mode));
     return {
       text: `${taunt}🐍\n${digits}\n${SHARE_SITE}`,
@@ -5400,10 +5415,10 @@
     copy.append(bannerSlot, scoreEl, epitaphSlotEl);
     stage.replaceChildren(copy);
 
-    lockShareType(bannerSizer, 88);
-    lockShareType(banner, 88);
-    lockShareType(scoreEl, 120);
-    lockShareType(sizer, shareEpitaphSize());
+    lockShareType(bannerSizer, SHARE_BANNER_SIZE);
+    lockShareType(banner, SHARE_BANNER_SIZE);
+    lockShareType(scoreEl, SHARE_SCORE_SIZE);
+    lockShareType(sizer, SHARE_EPITAPH_SIZE);
     sizer.style.lineHeight = "1.25";
     sizer.style.fontFamily = '"EB Garamond", Palatino, "Palatino Linotype", serif';
     paintEpitaph(sizer, wrapEpitaph(breakEpitaph(engine.epitaph || "")));
@@ -5608,7 +5623,7 @@
   const SHARE_EPITAPH_FAMILY = '"EB Garamond", Palatino, "Palatino Linotype", serif';
 
   function shareEpitaphSize() {
-    return isMobileShareDevice() ? 48 : 36;
+    return SHARE_EPITAPH_SIZE;
   }
 
   function shareTypeMetrics(weight, size, family, text, spacing) {
@@ -5707,17 +5722,17 @@
     const showScore = !!(scoreEl && !scoreEl.classList.contains("hidden") && /\S/.test(scoreEl.textContent || ""));
     const scoreText = showScore ? scoreEl.textContent : "";
     const model = shareEpitaphModel(root.querySelector(".epitaph-sizer"));
-    const epitaphSize = shareEpitaphSize();
-    const bannerSpacing = -0.03 * 88;
-    const scoreSpacing = -0.05 * 120;
-    const banner = shareTypeMetrics(400, 88, FONT_NAME, bannerText, bannerSpacing);
-    const score = showScore ? shareTypeMetrics(600, 120, FONT_NAME, scoreText, scoreSpacing) : null;
-    const bannerLh = 88 * 0.95;
-    const scoreLh = 120 * 0.9;
+    const epitaphSize = SHARE_EPITAPH_SIZE;
+    const bannerSpacing = -0.03 * SHARE_BANNER_SIZE;
+    const scoreSpacing = -0.05 * SHARE_SCORE_SIZE;
+    const banner = shareTypeMetrics(400, SHARE_BANNER_SIZE, FONT_NAME, bannerText, bannerSpacing);
+    const score = showScore ? shareTypeMetrics(600, SHARE_SCORE_SIZE, FONT_NAME, scoreText, scoreSpacing) : null;
+    const bannerLh = SHARE_BANNER_SIZE * 0.95;
+    const scoreLh = SHARE_SCORE_SIZE * 0.9;
     const epiLh = epitaphSize * 1.25;
     const gap = 24;
-    const bannerBaseline = (bannerLh - 88) / 2 + banner.ascent;
-    let scoreBaseline = score ? bannerLh + gap + (scoreLh - 120) / 2 + score.ascent : 0;
+    const bannerBaseline = (bannerLh - SHARE_BANNER_SIZE) / 2 + banner.ascent;
+    let scoreBaseline = score ? bannerLh + gap + (scoreLh - SHARE_SCORE_SIZE) / 2 + score.ascent : 0;
     let scoreShift = 0;
     let slotShift = 0;
     let epiLineTop = bannerLh + (score ? gap + scoreLh + gap : gap);
@@ -5778,11 +5793,11 @@
     const offsetX = SHARE_SIZE / 2 - (left + right) / 2;
     const offsetY = SHARE_SIZE / 2 - (top + bottom) / 2;
     if (/\S/.test(bannerText)) {
-      applyShareType(ctx, 400, 88, FONT_NAME, bannerSpacing);
+      applyShareType(ctx, 400, SHARE_BANNER_SIZE, FONT_NAME, bannerSpacing);
       fillShareText(ctx, bannerText, offsetX - banner.width / 2, offsetY + bannerBaseline, 1);
     }
     if (score) {
-      applyShareType(ctx, 600, 120, FONT_NAME, scoreSpacing);
+      applyShareType(ctx, 600, SHARE_SCORE_SIZE, FONT_NAME, scoreSpacing);
       fillShareText(ctx, scoreText, offsetX - score.width / 2, offsetY + scoreBaseline, 1);
     }
     model.lines.forEach((line, index) => {
@@ -5817,11 +5832,11 @@
   }
 
   function shareStampDate() {
-    const stamp = new Date();
-    const year = stamp.getFullYear();
-    const month = String(stamp.getMonth() + 1).padStart(2, "0");
-    const day = String(stamp.getDate()).padStart(2, "0");
-    return `${year}-${month}-${day}`;
+    return new Date().toLocaleDateString(undefined, {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
   }
 
   function shareModeLabel() {
@@ -5832,15 +5847,20 @@
   }
 
   function drawShareCardCredit(ctx) {
-    const label = `snakespeare.${shareModeLabel()}.${shareStampDate()}`;
+    const taunt = ensureShareTaunt();
     const size = Math.round(SHARE_SIZE * 0.022);
     const pad = SHARE_FRAME_INSET + Math.round(SHARE_SIZE * 0.022);
+    const lineGap = Math.round(size * 1.35);
     ctx.save();
     ctx.font = `400 ${size}px ${FONT_NAME}`;
-    ctx.fillStyle = inkAlpha(0.25);
+    ctx.fillStyle = INK;
     ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    ctx.fillText("snakespeare daily challenge", SHARE_SIZE / 2, pad);
+    ctx.fillText(shareStampDate(), SHARE_SIZE / 2, pad + lineGap);
     ctx.textBaseline = "bottom";
-    ctx.fillText(label, SHARE_SIZE / 2, SHARE_SIZE - pad);
+    ctx.fillText(SHARE_SITE_LABEL, SHARE_SIZE / 2, SHARE_SIZE - pad);
+    ctx.fillText(taunt, SHARE_SIZE / 2, SHARE_SIZE - pad - lineGap);
     ctx.restore();
   }
 
@@ -7775,7 +7795,9 @@
     showStartRoot();
     engine.measure.cache.clear();
     sizeCanvas();
-    if (!tutorialSeen()) startRun("tutorial");
+    if (new URLSearchParams(location.search).has("sharepreview")) {
+      showShareCardPreview();
+    } else if (!tutorialSeen()) startRun("tutorial");
     else {
       drawIdle();
       audio.playLobby();
@@ -7784,13 +7806,66 @@
     window.__startRun = startRun;
   }
 
+  function randomDeathEpitaph() {
+    return pickEpitaph(pick([ONE_LETTER, TWO_LETTER, THREE_LETTER, NEAR_MISS, LAST_LETTER, FAR_MISS]));
+  }
+
+  function showShareCardPreview() {
+    const view = viewportSize();
+    engine.configure(view.w, view.h, "classic");
+    playing = true;
+    engine.hasWon = false;
+    engine.isDead = true;
+    engine.epitaph = randomDeathEpitaph();
+    overBanner.textContent = "Vanquished!";
+    overBannerSizer.textContent = "Vanquished!";
+    overScore.textContent = "420";
+    overScore.classList.remove("hidden");
+    start.classList.add("hidden");
+    hud.classList.add("hidden");
+    overEl.classList.add("hidden");
+    let img = document.getElementById("share-card-preview");
+    if (!img) {
+      img = document.createElement("img");
+      img.id = "share-card-preview";
+      img.alt = "share card preview";
+      img.style.cssText =
+        "position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#111;z-index:99999;cursor:pointer;";
+      document.body.append(img);
+      img.addEventListener("click", () => {
+        engine.epitaph = randomDeathEpitaph();
+        refreshShareTaunt();
+        refreshPreview();
+      });
+    }
+    const refreshPreview = () => {
+      if (!shareCardTaunt) refreshShareTaunt();
+      const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+      Promise.all([fonts, shareFrameImage()])
+        .then(([, frame]) => {
+          const out = document.createElement("canvas");
+          out.width = SHARE_SIZE;
+          out.height = SHARE_SIZE;
+          const g = out.getContext("2d");
+          if (!g) throw new Error("share preview failed");
+          drawResultShareCard(g, frame);
+          img.src = out.toDataURL("image/png");
+        })
+        .catch((err) => {
+          img.alt = String(err && err.message ? err.message : err);
+          console.error(err);
+        });
+    };
+    refreshPreview();
+  }
+
   const interReady =
     document.fonts && document.fonts.load
       ? Promise.all([
           document.fonts.load("400 16px Inter"),
           document.fonts.load("500 16px Inter"),
-          document.fonts.load("600 120px Inter"),
-          document.fonts.load("700 88px Inter"),
+          document.fonts.load("600 150px Inter"),
+          document.fonts.load("700 110px Inter"),
           document.fonts.load("700 48px Inter"),
           document.fonts.load("500 28px \"EB Garamond\""),
           document.fonts.load("400 28px OPTIEngraversOldEnglish"),
