@@ -7795,68 +7795,13 @@
     showStartRoot();
     engine.measure.cache.clear();
     sizeCanvas();
-    if (new URLSearchParams(location.search).has("sharepreview")) {
-      showShareCardPreview();
-    } else if (!tutorialSeen()) startRun("tutorial");
+    if (!tutorialSeen()) startRun("tutorial");
     else {
       drawIdle();
       audio.playLobby();
     }
     requestAnimationFrame(loop);
     window.__startRun = startRun;
-  }
-
-  function randomDeathEpitaph() {
-    return pickEpitaph(pick([ONE_LETTER, TWO_LETTER, THREE_LETTER, NEAR_MISS, LAST_LETTER, FAR_MISS]));
-  }
-
-  function showShareCardPreview() {
-    const view = viewportSize();
-    engine.configure(view.w, view.h, "classic");
-    playing = true;
-    engine.hasWon = false;
-    engine.isDead = true;
-    engine.epitaph = randomDeathEpitaph();
-    overBanner.textContent = "Vanquished!";
-    overBannerSizer.textContent = "Vanquished!";
-    overScore.textContent = "420";
-    overScore.classList.remove("hidden");
-    start.classList.add("hidden");
-    hud.classList.add("hidden");
-    overEl.classList.add("hidden");
-    let img = document.getElementById("share-card-preview");
-    if (!img) {
-      img = document.createElement("img");
-      img.id = "share-card-preview";
-      img.alt = "share card preview";
-      img.style.cssText =
-        "position:fixed;inset:0;width:100vw;height:100vh;object-fit:contain;background:#111;z-index:99999;cursor:pointer;";
-      document.body.append(img);
-      img.addEventListener("click", () => {
-        engine.epitaph = randomDeathEpitaph();
-        refreshShareTaunt();
-        refreshPreview();
-      });
-    }
-    const refreshPreview = () => {
-      if (!shareCardTaunt) refreshShareTaunt();
-      const fonts = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
-      Promise.all([fonts, shareFrameImage()])
-        .then(([, frame]) => {
-          const out = document.createElement("canvas");
-          out.width = SHARE_SIZE;
-          out.height = SHARE_SIZE;
-          const g = out.getContext("2d");
-          if (!g) throw new Error("share preview failed");
-          drawResultShareCard(g, frame);
-          img.src = out.toDataURL("image/png");
-        })
-        .catch((err) => {
-          img.alt = String(err && err.message ? err.message : err);
-          console.error(err);
-        });
-    };
-    refreshPreview();
   }
 
   const interReady =
