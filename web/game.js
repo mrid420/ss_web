@@ -5126,7 +5126,7 @@
     overBannerSizer.textContent = banner;
     overScore.textContent = engine.mode === "tutorial" ? "" : String(total);
     overScore.classList.toggle("hidden", engine.mode === "tutorial");
-    const lines = wrapEpitaph(breakEpitaph(epitaph || ""));
+    const lines = prepareEpitaphText(epitaph || "");
     if (type) typeEpitaph(lines);
     else {
       cancelEpitaphType();
@@ -6175,6 +6175,100 @@
       }
     }
     return `${words.slice(0, splitAt).join(" ")}\n${words.slice(splitAt).join(" ")}`;
+  }
+
+  function epitaphBodyFont(size) {
+    const ctx = shareMeasure();
+    ctx.font = `500 ${size}px "EB Garamond", Palatino, "Palatino Linotype", serif`;
+    try {
+      ctx.letterSpacing = "0px";
+    } catch (_) {
+      /* older canvas */
+    }
+    return ctx;
+  }
+
+  function wrapEpitaphToWidth(broken, maxW, fontSize, firstExtra) {
+    const ctx = epitaphBodyFont(fontSize);
+    const paragraphs = broken.split("\n").map((line) => line.trim()).filter(Boolean);
+    const lines = [];
+    let firstOpen = true;
+    paragraphs.forEach((para) => {
+      const words = para.split(/\s+/).filter(Boolean);
+      let current = "";
+      words.forEach((word) => {
+        const trial = current ? `${current} ${word}` : word;
+        const extra = firstOpen && !current ? firstExtra : 0;
+        if (current && ctx.measureText(trial).width + extra > maxW) {
+          lines.push(current);
+          firstOpen = false;
+          current = word;
+        } else current = trial;
+      });
+      if (current) {
+        lines.push(current);
+        firstOpen = false;
+      }
+    });
+    return lines.join("\n");
+  }
+
+  function liveEpitaphMaxWidth() {
+    const copy = overEl.querySelector(".over-copy");
+    const width = copy ? copy.getBoundingClientRect().width : window.innerWidth - 48;
+    return Math.max(64, Math.floor(width));
+  }
+
+  function dropCapLayoutWidth() {
+    const drop = epitaphSizer.querySelector(".epitaph-drop");
+    if (!drop) return 0;
+    return drop.getBoundingClientRect().width + (parseFloat(drop.style.marginRight) || 0);
+  }
+
+  function liveEpitaphPaintedWidth() {
+    let left = Infinity;
+    let right = -Infinity;
+    const note = (rect) => {
+      if (!rect || rect.width <= 0) return;
+      left = Math.min(left, rect.left);
+      right = Math.max(right, rect.right);
+    };
+    note(epitaphSizer.getBoundingClientRect());
+    epitaphSizer.querySelectorAll(".epitaph-drop, .epitaph-drop canvas").forEach((el) => note(el.getBoundingClientRect()));
+    const body = epitaphSizer.querySelector(".epitaph-body");
+    if (body) [...body.getClientRects()].forEach(note);
+    if (!Number.isFinite(left) || !Number.isFinite(right)) return 0;
+    return right - left;
+  }
+
+  function prepareEpitaphText(raw) {
+    const broken = breakEpitaph(raw || "");
+    if (!isMobileShareDevice()) {
+      epitaphSizer.style.fontSize = "";
+      epitaphEl.style.fontSize = "";
+      return wrapEpitaph(broken);
+    }
+    void overEl.offsetWidth;
+    const maxW = liveEpitaphMaxWidth();
+    let size = parseFloat(getComputedStyle(epitaphSizer).fontSize) || 28;
+    const minSize = 16;
+    let extra = size * 1.2;
+    let wrapped = wrapEpitaphToWidth(broken, maxW, size, extra);
+    epitaphSizer.style.fontSize = `${size}px`;
+    epitaphEl.style.fontSize = `${size}px`;
+    paintEpitaph(epitaphSizer, wrapped);
+    extra = dropCapLayoutWidth();
+    wrapped = wrapEpitaphToWidth(broken, maxW, size, extra);
+    paintEpitaph(epitaphSizer, wrapped);
+    while (liveEpitaphPaintedWidth() > maxW + 1 && size > minSize) {
+      size -= 1;
+      epitaphSizer.style.fontSize = `${size}px`;
+      epitaphEl.style.fontSize = `${size}px`;
+      extra = dropCapLayoutWidth() || size * 1.2;
+      wrapped = wrapEpitaphToWidth(broken, maxW, size, extra);
+      paintEpitaph(epitaphSizer, wrapped);
+    }
+    return wrapped;
   }
 
   function playWinFlash() {
@@ -7342,6 +7436,9 @@
     if (playing) {
       engine.viewport = { w, h };
       engine.updateCamera();
+    }
+    if (!overEl.classList.contains("hidden") && engine.epitaph) {
+      fillOverScreen(engine.hasWon, Number(overScore.textContent) || 0, engine.epitaph, false);
     }
   }
 
