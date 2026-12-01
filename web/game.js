@@ -5946,6 +5946,26 @@
     }
   }
 
+  function shareResultFromMenu(button) {
+    if (sharingResult) return;
+    const caption = shareCaptionParts();
+    shareResultViaWebShare(caption).then((ok) => {
+      if (ok) return;
+      if (!navigator.clipboard || typeof ClipboardItem !== "function") {
+        flashShareLabel(button, "unavailable");
+        return;
+      }
+      sharingResult = true;
+      writeShareClipboard(caption).then(() => {
+        flashShareLabel(button, "copied");
+      }).catch(() => {
+        flashShareLabel(button, "unavailable");
+      }).finally(() => {
+        sharingResult = false;
+      });
+    });
+  }
+
   function shareResultToPlatform(button, url) {
     if (sharingResult) return;
     const caption = shareCaptionParts();
@@ -7750,8 +7770,12 @@
     audio.playClick();
     startRun(currentMode, currentMode === "tutorial" ? { skipIntro: true } : undefined);
   });
-  document.getElementById("over-share-btn").addEventListener("click", () => {
+  document.getElementById("over-share-btn").addEventListener("click", (event) => {
     audio.playClick();
+    if (isMobileShareDevice()) {
+      shareResultFromMenu(event.currentTarget);
+      return;
+    }
     openShareChoices();
   });
   document.getElementById("share-download-btn").addEventListener("click", () => {
