@@ -6196,10 +6196,16 @@
     paragraphs.forEach((para) => {
       const words = para.split(/\s+/).filter(Boolean);
       let current = "";
-      words.forEach((word) => {
+      words.forEach((word, i) => {
         const trial = current ? `${current} ${word}` : word;
         const extra = firstOpen && !current ? firstExtra : 0;
-        if (current && ctx.measureText(trial).width + extra > maxW) {
+        const restLetters = epitaphLetterCount(words.slice(i).join(""));
+        if (
+          current &&
+          ctx.measureText(trial).width + extra > maxW &&
+          epitaphLetterCount(word) >= 3 &&
+          restLetters >= 3
+        ) {
           lines.push(current);
           firstOpen = false;
           current = word;
@@ -6210,7 +6216,27 @@
         firstOpen = false;
       }
     });
-    return lines.join("\n");
+    return mergeShortEpitaphLines(lines).join("\n");
+  }
+
+  function epitaphLetterCount(value) {
+    return [...(value || "")].filter((ch) => /\p{L}/u.test(ch)).length;
+  }
+
+  function mergeShortEpitaphLines(lines) {
+    const out = [];
+    lines.forEach((line) => {
+      if (!out.length) {
+        out.push(line);
+        return;
+      }
+      if (epitaphLetterCount(line) < 3 || epitaphLetterCount(out[out.length - 1]) < 3) {
+        out[out.length - 1] = `${out[out.length - 1]} ${line}`;
+        return;
+      }
+      out.push(line);
+    });
+    return out;
   }
 
   function liveEpitaphMaxWidth() {
