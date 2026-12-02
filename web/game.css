@@ -48,6 +48,11 @@ body {
   overflow: hidden;
   background: var(--canvas);
   cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 html.retro,
@@ -1494,6 +1499,8 @@ html.retro .menu-slab > * {
   font: 400 26px/1.15 var(--font);
   caret-color: var(--ink);
   outline: none;
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 .username-row input[type="text"]::placeholder {
