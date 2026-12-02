@@ -1475,7 +1475,7 @@
       this.layoutGlyphs();
       if (this.mode === "classic") this.maintainClassicLocalField();
 
-      if (!this.awaitingSteer && this.isWordHunt() && !this.hasWon && this.stayingCount() >= this.word.length) {
+      if (!this.tutorialWordDone() && !this.awaitingSteer && this.isWordHunt() && !this.hasWon && this.stayingCount() >= this.word.length) {
         if (this.mode === "tutorial" && this.tutorialHudOn && this.onTutorialWrongWord) {
           this.onTutorialWrongWord();
           return;
@@ -1599,6 +1599,10 @@
       return this.body.filter((l) => l.departure == null && !l.isPurging).length;
     }
 
+    tutorialWordDone() {
+      return this.mode === "tutorial" && !!this.word && this.revealedSlots.size >= this.word.length;
+    }
+
     claimableSlot(character) {
       for (let i = 0; i < this.word.length; i++) {
         if (this.word[i] === character && !this.revealedSlots.has(i)) return i;
@@ -1638,7 +1642,7 @@
     }
 
     swallow(character) {
-      if (this.hasWon || this.isDead || this.isTimeUp) return;
+      if (this.hasWon || this.isDead || this.isTimeUp || this.tutorialWordDone()) return;
       if (this.mode === "tutorial" && this.tutorialHunt && !this.tutorialHudOn && character === "n") {
         this.tutorialHudOn = true;
         if (this.onTutorialHuntHit) this.onTutorialHuntHit();
@@ -4009,7 +4013,6 @@
   const tutorialCursor = document.getElementById("tutorial-cursor");
   const tutorialSteer = document.getElementById("tutorial-steer");
   const tutorialSteerLine = document.getElementById("tutorial-steer-line");
-  const TUTORIAL_STEER_HTML = "Use your mouse or WASD to<br>move the s towards n";
   const topMeter = document.getElementById("top-meter");
   const topBar = document.getElementById("top-bar");
   const topBarFill = document.getElementById("top-bar-fill");
@@ -4498,9 +4501,23 @@
     }
   }
 
+  function tutorialUsesTouch() {
+    if (window.matchMedia("(pointer: coarse)").matches) return true;
+    return isMobileShareDevice();
+  }
+
+  function syncTutorialSteerMode() {
+    const touch = tutorialUsesTouch();
+    document.documentElement.classList.toggle("mobile-steer", touch);
+    if (tutorialSteerLine.classList.contains("copy")) return;
+    tutorialSteerLine.innerHTML = touch
+      ? "Use your finger to<br>move the s towards n."
+      : "Use your mouse or WASD to<br>move the s towards n";
+  }
+
   function resetSteerLineCopy() {
     tutorialSteerLine.classList.remove("copy", "on", "out", "show");
-    tutorialSteerLine.innerHTML = TUTORIAL_STEER_HTML;
+    syncTutorialSteerMode();
   }
 
   function playTutorialLine(text, opts) {
@@ -4770,7 +4787,7 @@
   }
 
   function onTutorialWrongWord() {
-    if (!playing || engine.mode !== "tutorial" || engine.tutorialWrongWordLock) return;
+    if (!playing || engine.mode !== "tutorial" || engine.tutorialWrongWordLock || engine.tutorialWordDone()) return;
     engine.tutorialWrongWordLock = true;
     engine.tutorialRetryHint = false;
     engine.tutorialKeepCopy = true;
@@ -4816,10 +4833,14 @@
     setTutorialSlowMo(true);
     overEl.classList.add("tutorial-finish");
     overEl.classList.remove("hidden", "win", "loss-in");
-    const lines = "Mighty wordsmith, Thy training is complete.\nThe serpent awaits.";
-    requestAnimationFrame(() => typeEpitaph(lines));
-    const typeMs = Math.max(0, [...lines].length - 1) * EPITAPH_TYPE_MS;
-    tutorialQuoteTimer = setTimeout(fadeTutorialToHome, typeMs + 1800);
+    requestAnimationFrame(() => {
+      if (!playing || engine.mode !== "tutorial") return;
+      const lines = prepareEpitaphText("Mighty wordsmith, Thy training is complete. The serpent awaits.");
+      typeEpitaph(lines);
+      const typeMs = Math.max(0, [...lines].length - 1) * EPITAPH_TYPE_MS;
+      if (tutorialQuoteTimer) clearTimeout(tutorialQuoteTimer);
+      tutorialQuoteTimer = setTimeout(fadeTutorialToHome, typeMs + 1800);
+    });
   }
 
   function beginTutorialQuote() {
@@ -7927,6 +7948,9 @@
   }
 
   function boot() {
+    syncTutorialSteerMode();
+    const steerPointer = window.matchMedia("(pointer: coarse)");
+    if (steerPointer.addEventListener) steerPointer.addEventListener("change", syncTutorialSteerMode);
     if (SOUND_OFF) {
       audio.pauseAll();
       audio.stopBed();

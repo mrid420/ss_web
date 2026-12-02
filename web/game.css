@@ -725,10 +725,16 @@ html.retro .letter-slot.on {
 }
 
 #tutorial-steer-icons {
+  --keys-w: 168px;
+  --art-w: 1431;
+  --art-h: 898;
+  --cursor-w: 30px;
+  --icon-gap: 80px;
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 80px;
+  gap: var(--icon-gap);
 }
 
 #tutorial-steer-line {
@@ -797,25 +803,27 @@ html.invert #tutorial-steer-line .tutorial-line-icon {
 }
 
 #tutorial-keys {
-  --keys-w: 168px;
-  --art-w: 1431;
   position: relative;
   width: var(--keys-w);
-  height: calc(var(--keys-w) * 898 / var(--art-w));
+  height: calc(var(--keys-w) * var(--art-h) / var(--art-w));
   opacity: 0;
-  filter: invert(1);
-}
-
-html.invert #tutorial-keys {
-  filter: none;
 }
 
 .tutorial-key {
   position: absolute;
   display: block;
   overflow: hidden;
+  background: var(--ink);
   transform: scale(1);
   transform-origin: center center;
+  -webkit-mask-image: url("assets/WASD.svg");
+  mask-image: url("assets/WASD.svg");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-mode: alpha;
+  mask-mode: alpha;
+  -webkit-mask-size: calc(var(--keys-w) * 1536 / var(--art-w)) calc(var(--keys-w) * 1024 / var(--art-w));
+  mask-size: calc(var(--keys-w) * 1536 / var(--art-w)) calc(var(--keys-w) * 1024 / var(--art-w));
 }
 
 .tutorial-key img {
@@ -823,6 +831,7 @@ html.invert #tutorial-keys {
   width: calc(var(--keys-w) * 1536 / var(--art-w));
   height: calc(var(--keys-w) * 1024 / var(--art-w));
   max-width: none;
+  opacity: 0;
   pointer-events: none;
 }
 
@@ -831,6 +840,8 @@ html.invert #tutorial-keys {
   top: 0;
   width: calc(var(--keys-w) * 464 / var(--art-w));
   height: calc(var(--keys-w) * 444 / var(--art-w));
+  -webkit-mask-position: calc(var(--keys-w) * -536 / var(--art-w)) calc(var(--keys-w) * -60 / var(--art-w));
+  mask-position: calc(var(--keys-w) * -536 / var(--art-w)) calc(var(--keys-w) * -60 / var(--art-w));
 }
 .tutorial-key.k-w img {
   left: calc(var(--keys-w) * -536 / var(--art-w));
@@ -841,6 +852,8 @@ html.invert #tutorial-keys {
   top: calc(var(--keys-w) * 482 / var(--art-w));
   width: calc(var(--keys-w) * 454 / var(--art-w));
   height: calc(var(--keys-w) * 417 / var(--art-w));
+  -webkit-mask-position: calc(var(--keys-w) * -52 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
+  mask-position: calc(var(--keys-w) * -52 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
 }
 .tutorial-key.k-a img {
   left: calc(var(--keys-w) * -52 / var(--art-w));
@@ -851,6 +864,8 @@ html.invert #tutorial-keys {
   top: calc(var(--keys-w) * 482 / var(--art-w));
   width: calc(var(--keys-w) * 446 / var(--art-w));
   height: calc(var(--keys-w) * 415 / var(--art-w));
+  -webkit-mask-position: calc(var(--keys-w) * -545 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
+  mask-position: calc(var(--keys-w) * -545 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
 }
 .tutorial-key.k-s img {
   left: calc(var(--keys-w) * -545 / var(--art-w));
@@ -861,6 +876,8 @@ html.invert #tutorial-keys {
   top: calc(var(--keys-w) * 482 / var(--art-w));
   width: calc(var(--keys-w) * 455 / var(--art-w));
   height: calc(var(--keys-w) * 415 / var(--art-w));
+  -webkit-mask-position: calc(var(--keys-w) * -1029 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
+  mask-position: calc(var(--keys-w) * -1029 / var(--art-w)) calc(var(--keys-w) * -542 / var(--art-w));
 }
 .tutorial-key.k-d img {
   left: calc(var(--keys-w) * -1029 / var(--art-w));
@@ -869,21 +886,43 @@ html.invert #tutorial-keys {
 
 #tutorial-cursor-slot {
   position: relative;
-  flex: 0 0 30px;
-  width: 30px;
+  flex: 0 0 var(--cursor-w);
+  width: var(--cursor-w);
   height: 42px;
 }
 
-#tutorial-cursor {
+#tutorial-cursor,
+#tutorial-hand {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 30px;
-  height: auto;
+  display: block;
+  width: var(--cursor-w);
   margin: 0;
+  overflow: visible;
   pointer-events: none;
-  opacity: 0;
   transform: translate(-50%, -50%);
+}
+
+#tutorial-cursor {
+  height: calc(var(--cursor-w) * 1050 / 700);
+  opacity: 0;
+}
+
+#tutorial-hand {
+  display: none;
+  height: calc(var(--cursor-w) * 147 / 114);
+  opacity: 0;
+}
+
+#tutorial-cursor .is-ink,
+#tutorial-hand .is-ink {
+  fill: var(--ink);
+}
+
+#tutorial-cursor .is-paper,
+#tutorial-hand .is-paper {
+  fill: var(--canvas);
 }
 
 #tutorial-steer.show #tutorial-keys,
@@ -946,6 +985,71 @@ html.invert #tutorial-keys {
   84%, 86% { transform: translate(-50%, -50%); }
   92%, 96% { transform: translate(calc(-50% + 48px), -50%); }
   100% { transform: translate(-50%, -50%); }
+}
+
+html.mobile-steer #tutorial-steer-icons {
+  width: calc(var(--keys-w) + var(--icon-gap) + var(--cursor-w));
+  height: calc(var(--keys-w) * var(--art-h) / var(--art-w));
+  gap: 0;
+}
+
+html.mobile-steer #tutorial-keys,
+html.mobile-steer #tutorial-cursor {
+  display: none;
+}
+
+html.mobile-steer #tutorial-cursor-slot {
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  flex: none;
+}
+
+html.mobile-steer #tutorial-hand {
+  display: block;
+}
+
+html.mobile-steer #tutorial-steer.show #tutorial-hand {
+  animation:
+    tutorial-cursor-in 0.28s ease forwards,
+    tutorial-hand-infinity 5.6s linear 0.2s infinite;
+}
+
+@keyframes tutorial-hand-infinity {
+  0% { transform: translate(calc(-50% + 0px), calc(-50% + 0px)); }
+  3.125% { transform: translate(calc(-50% + 21.85px), calc(-50% + 10.72px)); }
+  6.25% { transform: translate(calc(-50% + 42.86px), calc(-50% + 19.80px)); }
+  9.375% { transform: translate(calc(-50% + 62.22px), calc(-50% + 25.87px)); }
+  12.5% { transform: translate(calc(-50% + 79.20px), calc(-50% + 28px)); }
+  15.625% { transform: translate(calc(-50% + 93.12px), calc(-50% + 25.87px)); }
+  18.75% { transform: translate(calc(-50% + 103.47px), calc(-50% + 19.80px)); }
+  21.875% { transform: translate(calc(-50% + 109.85px), calc(-50% + 10.72px)); }
+  25% { transform: translate(calc(-50% + 112px), calc(-50% + 0px)); }
+  28.125% { transform: translate(calc(-50% + 109.85px), calc(-50% - 10.72px)); }
+  31.25% { transform: translate(calc(-50% + 103.47px), calc(-50% - 19.80px)); }
+  34.375% { transform: translate(calc(-50% + 93.12px), calc(-50% - 25.87px)); }
+  37.5% { transform: translate(calc(-50% + 79.20px), calc(-50% - 28px)); }
+  40.625% { transform: translate(calc(-50% + 62.22px), calc(-50% - 25.87px)); }
+  43.75% { transform: translate(calc(-50% + 42.86px), calc(-50% - 19.80px)); }
+  46.875% { transform: translate(calc(-50% + 21.85px), calc(-50% - 10.72px)); }
+  50% { transform: translate(calc(-50% + 0px), calc(-50% + 0px)); }
+  53.125% { transform: translate(calc(-50% - 21.85px), calc(-50% + 10.72px)); }
+  56.25% { transform: translate(calc(-50% - 42.86px), calc(-50% + 19.80px)); }
+  59.375% { transform: translate(calc(-50% - 62.22px), calc(-50% + 25.87px)); }
+  62.5% { transform: translate(calc(-50% - 79.20px), calc(-50% + 28px)); }
+  65.625% { transform: translate(calc(-50% - 93.12px), calc(-50% + 25.87px)); }
+  68.75% { transform: translate(calc(-50% - 103.47px), calc(-50% + 19.80px)); }
+  71.875% { transform: translate(calc(-50% - 109.85px), calc(-50% + 10.72px)); }
+  75% { transform: translate(calc(-50% - 112px), calc(-50% + 0px)); }
+  78.125% { transform: translate(calc(-50% - 109.85px), calc(-50% - 10.72px)); }
+  81.25% { transform: translate(calc(-50% - 103.47px), calc(-50% - 19.80px)); }
+  84.375% { transform: translate(calc(-50% - 93.12px), calc(-50% - 25.87px)); }
+  87.5% { transform: translate(calc(-50% - 79.20px), calc(-50% - 28px)); }
+  90.625% { transform: translate(calc(-50% - 62.22px), calc(-50% - 25.87px)); }
+  93.75% { transform: translate(calc(-50% - 42.86px), calc(-50% - 19.80px)); }
+  96.875% { transform: translate(calc(-50% - 21.85px), calc(-50% - 10.72px)); }
+  100% { transform: translate(calc(-50% + 0px), calc(-50% + 0px)); }
 }
 
 #tutorial-skip {
