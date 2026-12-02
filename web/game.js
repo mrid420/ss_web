@@ -4045,6 +4045,7 @@
   let tutorialQuoteTimer = 0;
   let tutorialTypeTimer = 0;
   let tutorialLoopTimer = 0;
+  let tutorialHandSteer = null;
   const LOSS_OVERLAY_DELAY = 0.45;
   let lossOverlayAt = 0;
   const TUTORIAL_REVEAL_MS = 1800;
@@ -4391,7 +4392,37 @@
     }
   }
 
+  function cancelTutorialHandSteer() {
+    const pending = tutorialHandSteer;
+    if (!pending) return;
+    tutorialHandSteer = null;
+    clearTimeout(pending.timer);
+    pending.hand.removeEventListener("animationend", pending.onEnd);
+  }
+
+  function armTutorialHandSteer() {
+    cancelTutorialHandSteer();
+    const hand = document.getElementById("tutorial-hand");
+    if (!hand) {
+      unlockTutorialHunt();
+      return;
+    }
+    const open = () => {
+      if (!tutorialHandSteer || tutorialHandSteer.open !== open) return;
+      cancelTutorialHandSteer();
+      if (!playing || engine.mode !== "tutorial") return;
+      unlockTutorialHunt();
+    };
+    const onEnd = (event) => {
+      if (event.target !== hand || event.animationName !== "tutorial-cursor-in") return;
+      open();
+    };
+    tutorialHandSteer = { hand, onEnd, open, timer: setTimeout(open, 420) };
+    hand.addEventListener("animationend", onEnd);
+  }
+
   function clearTutorialQuote() {
+    cancelTutorialHandSteer();
     if (tutorialQuoteTimer) {
       clearTimeout(tutorialQuoteTimer);
       tutorialQuoteTimer = 0;
@@ -4576,7 +4607,8 @@
     tutorialSteer.classList.add("show");
     tutorialCursor.classList.add("show");
     setTutorialSlowMo(true);
-    unlockTutorialHunt();
+    if (tutorialUsesTouch()) armTutorialHandSteer();
+    else unlockTutorialHunt();
     if (tutorialLoopTimer) {
       clearTimeout(tutorialLoopTimer);
       tutorialLoopTimer = 0;
@@ -4684,7 +4716,7 @@
 
   function showTutorialHintPrompt() {
     if (!playing || engine.mode !== "tutorial") return;
-    playTutorialLine("Tap {{hint}} or press E for hints and clues", {
+    playTutorialLine(tutorialUsesTouch() ? "Tap {{hint}} for hints and clues" : "Tap {{hint}} or press E for hints and clues", {
       above: true,
       hold: 400,
       begin() {
@@ -4697,7 +4729,7 @@
 
   function showTutorialPurgePrompt() {
     if (!playing || engine.mode !== "tutorial") return;
-    playTutorialLine("Tap {{purge}} or press C to spit out your wrong letters", {
+    playTutorialLine(tutorialUsesTouch() ? "Tap {{purge}} to spit out your wrong letters" : "Tap {{purge}} or press C to spit out your wrong letters", {
       above: true,
       hold: 400,
       begin() {
@@ -4721,7 +4753,7 @@
 
   function showTutorialPausePrompt() {
     if (!playing || engine.mode !== "tutorial") return;
-    playTutorialLine("Tap {{pause}} or press Q/Space to pause the game.", {
+    playTutorialLine(tutorialUsesTouch() ? "Tap {{pause}} to pause the game." : "Tap {{pause}} or press Q/Space to pause the game.", {
       above: true,
       hold: 400,
       begin() {
@@ -4824,23 +4856,12 @@
   }
 
   function onTutorialWin() {
-    if (!playing || engine.mode !== "tutorial") return;
+    if (!playing || engine.mode !== "tutorial" || engine.hasWon) return;
     engine.tutorialTour = false;
-    engine.tutorialMuteEat = true;
     dismissTutorialPrompt();
     hud.classList.add("hidden");
     tutorialSkip.classList.add("hidden");
-    setTutorialSlowMo(true);
-    overEl.classList.add("tutorial-finish");
-    overEl.classList.remove("hidden", "win", "loss-in");
-    requestAnimationFrame(() => {
-      if (!playing || engine.mode !== "tutorial") return;
-      const lines = prepareEpitaphText("Mighty wordsmith, Thy training is complete. The serpent awaits.");
-      typeEpitaph(lines);
-      const typeMs = Math.max(0, [...lines].length - 1) * EPITAPH_TYPE_MS;
-      if (tutorialQuoteTimer) clearTimeout(tutorialQuoteTimer);
-      tutorialQuoteTimer = setTimeout(fadeTutorialToHome, typeMs + 1800);
-    });
+    engine.win("Mighty wordsmith, Thy training is complete. The serpent awaits.");
   }
 
   function beginTutorialQuote() {
@@ -5105,6 +5126,7 @@
       ScoreBoard.saveRun(engine.word && engine.word.join(""), total, engine.hasWon);
     }
     overEl.classList.remove("hidden", "settings-open");
+    if (engine.mode === "tutorial" && engine.hasWon) overEl.classList.add("tutorial-finish");
     if (engine.hasWon) endLossFade();
     else beginLossFade();
     closeShareChoices();
@@ -5145,14 +5167,21 @@
     const banner = didWin ? "Victory!" : "Vanquished!";
     overBanner.textContent = banner;
     overBannerSizer.textContent = banner;
-    overScore.textContent = engine.mode === "tutorial" ? "" : String(total);
-    overScore.classList.toggle("hidden", engine.mode === "tutorial");
+    overScore.textContent = String(total);
+    overScore.classList.remove("hidden");
     const lines = prepareEpitaphText(epitaph || "");
-    if (type) typeEpitaph(lines);
+    const afterType = didWin && engine.mode === "tutorial"
+      ? () => {
+          if (tutorialQuoteTimer) clearTimeout(tutorialQuoteTimer);
+          tutorialQuoteTimer = setTimeout(fadeTutorialToHome, 2500);
+        }
+      : null;
+    if (type) typeEpitaph(lines, afterType);
     else {
       cancelEpitaphType();
       paintEpitaph(epitaphSizer, lines);
       paintEpitaph(epitaphEl, lines);
+      if (afterType) afterType();
     }
     if (!overEl.classList.contains("hidden")) balanceScoreGaps();
   }
@@ -6555,20 +6584,30 @@
     fitEpitaphDrop(epitaphEl);
   }
 
-  function typeEpitaph(text) {
+  function typeEpitaph(text, done) {
     cancelEpitaphType();
     const chars = [...text];
     paintEpitaph(epitaphSizer, text);
     epitaphEl.replaceChildren();
-    if (!chars.length) return;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      cancelEpitaphType();
+      if (done) done();
+    };
+    if (!chars.length) {
+      finish();
+      return;
+    }
     let i = 0;
     const tick = () => {
       i += 1;
       paintEpitaph(epitaphEl, chars.slice(0, i).join(""));
-      if (i >= chars.length) cancelEpitaphType();
+      if (i >= chars.length) finish();
     };
     tick();
-    if (chars.length > 1) epitaphTimer = setInterval(tick, EPITAPH_TYPE_MS);
+    if (!finished) epitaphTimer = setInterval(tick, EPITAPH_TYPE_MS);
   }
 
   function drawStartGrid(w, h) {

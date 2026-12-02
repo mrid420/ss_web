@@ -1266,12 +1266,6 @@ html.tutorial-exit #tutorial-steer-line {
   transition: opacity 0.8s ease;
 }
 
-#over.tutorial-finish {
-  background: none;
-}
-
-#over.tutorial-finish .over-banner-slot,
-#over.tutorial-finish #over-score,
 #over.tutorial-finish .over-menu {
   display: none;
 }
