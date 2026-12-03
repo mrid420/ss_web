@@ -73,6 +73,7 @@
   const SPEED_MAX = 220;
   const AUDIO_BASE = "assets/audio/";
   const LOOP_VOLUME = 0.45;
+  const LOBBY_FADE_MS = 2000;
   const TUT_AMBIENCE_VOLUME = 0.28;
   const SOUND_OFF = false;
   const HINT_MUSIC_RATE = 0.5;
@@ -3137,16 +3138,24 @@
       this.lobby = document.getElementById("lobby-loop") || this.looping(this.url("lobby", "aac"));
       this.lobby.loop = true;
       this.lobby.preload = "auto";
-      this.lobby.muted = true;
       this.lobby.volume = LOOP_VOLUME;
       this.lobby.setAttribute("playsinline", "");
       this.lobby.setAttribute("webkit-playsinline", "");
       this.lobby.crossOrigin = "anonymous";
+      this.splash = document.getElementById("splash-audio") || this.looping(this.url("sp_scrn", "mp3"));
+      this.splash.loop = false;
+      this.splash.preload = "auto";
+      this.splash.muted = false;
+      this.splash.volume = 1;
+      this.splash.setAttribute("playsinline", "");
+      this.splash.setAttribute("webkit-playsinline", "");
+      this.splash.crossOrigin = "anonymous";
       this.ambience = this.looping(this.url("tut_ambience", "m4a"));
       this.ambience.muted = true;
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
-      if (!this.lobby.isConnected) document.body.append(this.bed, this.lobby, this.ambience);
+      if (!this.lobby.isConnected) document.body.append(this.bed, this.lobby, this.splash, this.ambience);
       else document.body.append(this.bed, this.ambience);
+      if (!this.splash.isConnected) document.body.append(this.splash);
       this.clickPlayers = this.clickClips.map((clip) => {
         const el = new Audio(this.url(clip.name, clip.ext, "menu_sfx"));
         el.preload = "auto";
@@ -3162,8 +3171,8 @@
       });
       this.prefetch(this.bed);
       this.prefetch(this.lobby);
+      this.prefetch(this.splash);
       this.prefetch(this.ambience);
-      this.playMedia(this.lobby);
     }
 
     url(name, ext, folder) {
@@ -3196,11 +3205,27 @@
 
     playMedia(el) {
       this.armed.add(el);
+      if (!this.playTokens) this.playTokens = new WeakMap();
+      const token = (this.playTokens.get(el) || 0) + 1;
+      this.playTokens.set(el, token);
+      const current = () => this.armed.has(el) && this.playTokens.get(el) === token;
       const start = () => {
-        if (!this.armed.has(el)) return;
+        if (!current()) return;
         const play = el.play();
         if (play && typeof play.then === "function") {
-          play.then(() => this.blocked.delete(el)).catch(() => this.blocked.add(el));
+          play.then(() => {
+            if (!current()) return;
+            this.blocked.delete(el);
+            if (el === this.lobby && !el.muted) this.beginLobbyFade();
+          }).catch(() => {
+            if (!current()) return;
+            this.blocked.add(el);
+            if (el === this.lobby && !el.muted && this.musicEnabled && !this.unlocked) {
+              el.muted = true;
+              const retry = el.play();
+              if (retry && typeof retry.catch === "function") retry.catch(() => {});
+            }
+          });
         }
       };
       start();
@@ -3209,6 +3234,8 @@
 
     flushBlocked() {
       for (const el of [...this.blocked]) {
+        if (el === this.lobby && this.musicEnabled) this.hearLobby();
+        if (el === this.ambience && this.musicEnabled) this.hearAmbience();
         const play = el.play();
         if (play && typeof play.then === "function") {
           play.then(() => this.blocked.delete(el)).catch(() => {});
@@ -3533,7 +3560,52 @@
     hearLobby() {
       this.lobby.muted = false;
       this.lobby.removeAttribute("muted");
-      this.lobby.volume = LOOP_VOLUME;
+      if (this.lobbyFadeOnPlay) {
+        this.beginLobbyFade();
+        return;
+      }
+      if (!this.lobbyFading) this.lobby.volume = LOOP_VOLUME;
+    }
+
+    cancelLobbyFade() {
+      this.lobbyFading = false;
+      this.lobbyFadeOnPlay = false;
+      if (this.lobbyFadeRaf) {
+        cancelAnimationFrame(this.lobbyFadeRaf);
+        this.lobbyFadeRaf = 0;
+      }
+    }
+
+    beginLobbyFade() {
+      if (!this.lobbyFadeOnPlay || this.lobbyFading) return;
+      this.fadeLobbyIn(LOBBY_FADE_MS);
+    }
+
+    fadeLobbyIn(ms) {
+      const el = this.lobby;
+      if (!el) return;
+      if (this.lobbyFadeRaf) {
+        cancelAnimationFrame(this.lobbyFadeRaf);
+        this.lobbyFadeRaf = 0;
+      }
+      this.lobbyFadeOnPlay = false;
+      el.volume = 0;
+      const dur = Math.max(ms, 1);
+      const start = performance.now();
+      this.lobbyFading = true;
+      const tick = (now) => {
+        if (!this.lobbyFading) return;
+        const t = Math.min(1, (now - start) / dur);
+        const eased = t * t * (3 - 2 * t);
+        el.volume = LOOP_VOLUME * eased;
+        if (t < 1) this.lobbyFadeRaf = requestAnimationFrame(tick);
+        else {
+          this.lobbyFading = false;
+          this.lobbyFadeRaf = 0;
+          el.volume = LOOP_VOLUME;
+        }
+      };
+      this.lobbyFadeRaf = requestAnimationFrame(tick);
     }
 
     hearAmbience() {
@@ -3542,17 +3614,83 @@
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
     }
 
+    playSplash() {
+      this.stopLobby();
+      this.stopBed();
+      this.stopAmbience();
+      this.cancelSplashFade();
+      if (SOUND_OFF || !this.sfxEnabled) return;
+      this.splash.muted = false;
+      this.splash.removeAttribute("muted");
+      this.splash.volume = 1;
+      if (this.splash.paused || this.splash.ended) {
+        try {
+          this.splash.currentTime = 0;
+        } catch (_) {
+          /* iOS may ignore seek before ready */
+        }
+        this.playMedia(this.splash);
+      } else {
+        this.playMedia(this.splash);
+      }
+    }
+
+    cancelSplashFade() {
+      this.splashFading = false;
+      if (this.splashFadeRaf) {
+        cancelAnimationFrame(this.splashFadeRaf);
+        this.splashFadeRaf = 0;
+      }
+    }
+
+    fadeSplashOut(ms) {
+      const el = this.splash;
+      if (!el) return;
+      this.cancelSplashFade();
+      const from = el.volume;
+      const start = performance.now();
+      this.splashFading = true;
+      const tick = (now) => {
+        if (!this.splashFading) return;
+        const t = Math.min(1, (now - start) / Math.max(ms, 1));
+        el.volume = from * (1 - t);
+        if (t < 1) this.splashFadeRaf = requestAnimationFrame(tick);
+      };
+      this.splashFadeRaf = requestAnimationFrame(tick);
+    }
+
+    stopSplash() {
+      this.cancelSplashFade();
+      this.armed.delete(this.splash);
+      this.blocked.delete(this.splash);
+      this.splash.pause();
+      this.splash.volume = 1;
+      try {
+        this.splash.currentTime = 0;
+      } catch (_) {
+        /* already stopped */
+      }
+    }
+
     playLobby() {
+      this.stopSplash();
       this.stopBed();
       this.stopAmbience();
       if (SOUND_OFF || !this.musicEnabled) return;
-      this.lobby.volume = LOOP_VOLUME;
-      if (this.unlocked) this.hearLobby();
-      else this.lobby.muted = true;
+      const fromStart = (this.lobby.paused || this.lobby.ended) && this.lobby.currentTime < 0.05 && !this.lobbyFading;
+      this.lobby.muted = false;
+      this.lobby.removeAttribute("muted");
+      if (fromStart) {
+        this.lobby.volume = 0;
+        this.lobbyFadeOnPlay = true;
+      } else if (!this.lobbyFading && !this.lobbyFadeOnPlay) {
+        this.lobby.volume = LOOP_VOLUME;
+      }
       this.playMedia(this.lobby);
     }
 
     stopLobby() {
+      this.cancelLobbyFade();
       this.armed.delete(this.lobby);
       this.blocked.delete(this.lobby);
       this.lobby.pause();
@@ -3560,13 +3698,17 @@
     }
 
     pauseAll() {
+      this.cancelLobbyFade();
       this.armed.delete(this.lobby);
       this.armed.delete(this.ambience);
+      this.armed.delete(this.splash);
       this.blocked.delete(this.lobby);
       this.blocked.delete(this.ambience);
+      this.blocked.delete(this.splash);
       this.pauseBed();
       this.lobby.pause();
       this.ambience.pause();
+      this.splash.pause();
     }
 
     playAmbience() {
@@ -4540,6 +4682,9 @@
   function syncTutorialSteerMode() {
     const touch = tutorialUsesTouch();
     document.documentElement.classList.toggle("mobile-steer", touch);
+    steerLine.textContent = touch
+      ? "Touch and drag to steer"
+      : "Hold left click to steer or use WASD keys";
     if (tutorialSteerLine.classList.contains("copy")) return;
     tutorialSteerLine.innerHTML = touch
       ? "Use your finger to<br>move the s towards n."
@@ -7909,6 +8054,11 @@
 
   function resumeGameAudio() {
     audio.unlock({ deferGraph: true });
+    if (splashPlaying) {
+      audio.playSplash();
+      audio.ensureGraph();
+      return;
+    }
     if (!playing) audio.playLobby();
     else if (!paused && engine.mode === "tutorial" && !engine.tutorialBed) {
       audio.stopLobby();
@@ -7929,6 +8079,11 @@
     if (document.hidden) {
       persistDailyScore();
       audio.pauseAll();
+      return;
+    }
+    if (splashPlaying) {
+      audio.playSplash();
+      audio.ensureGraph();
       return;
     }
     if (playing && !paused && engine.mode === "tutorial" && !engine.tutorialBed) audio.resumeAmbience();
@@ -7986,6 +8141,57 @@
     dailyRolloverTimer = setTimeout(onDailyRollover, wait);
   }
 
+  let splashPlaying = false;
+  const SPLASH_MS = 1200;
+  const SPLASH_FADE_MS = 500;
+
+  function playSplash() {
+    return new Promise((resolve) => {
+      const splash = document.getElementById("splash");
+      const img = document.getElementById("splash-img");
+      const finish = () => {
+        if (finish.done) return;
+        finish.done = true;
+        splashPlaying = false;
+        audio.stopSplash();
+        if (splash) splash.remove();
+        resolve();
+      };
+      if (!splash || !img) {
+        resolve();
+        return;
+      }
+      img.src = tutorialUsesTouch() ? "assets/ph_splash.jpg" : "assets/web_splash.jpg";
+      const start = () => {
+        if (splash.classList.contains("show")) return;
+        void splash.offsetWidth;
+        splash.classList.add("show");
+        splashPlaying = true;
+        audio.playSplash();
+        setTimeout(() => {
+          if (splashPlaying) audio.fadeSplashOut(SPLASH_FADE_MS);
+        }, SPLASH_MS - SPLASH_FADE_MS);
+        setTimeout(finish, SPLASH_MS + 80);
+      };
+      splash.addEventListener("animationend", (event) => {
+        if (event.target === splash && event.animationName === "splash-veil") finish();
+      });
+      if (img.complete && img.naturalWidth) start();
+      else {
+        img.addEventListener("load", start, { once: true });
+        img.addEventListener("error", finish, { once: true });
+      }
+    });
+  }
+
+  function beginSession() {
+    if (!tutorialSeen()) startRun("tutorial");
+    else {
+      drawIdle();
+      audio.playLobby();
+    }
+  }
+
   function boot() {
     syncTutorialSteerMode();
     const steerPointer = window.matchMedia("(pointer: coarse)");
@@ -8005,11 +8211,6 @@
     showStartRoot();
     engine.measure.cache.clear();
     sizeCanvas();
-    if (!tutorialSeen()) startRun("tutorial");
-    else {
-      drawIdle();
-      audio.playLobby();
-    }
     requestAnimationFrame(loop);
     window.__startRun = startRun;
   }
@@ -8027,5 +8228,9 @@
           document.fonts.load("400 88px OPTIEngraversOldEnglish"),
         ])
       : Promise.resolve();
-  interReady.then(boot).catch(boot);
+  const splashReady = playSplash();
+  Promise.all([interReady.catch(() => {}), splashReady]).then(() => {
+    boot();
+    beginSession();
+  });
 })();

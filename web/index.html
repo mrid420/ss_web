@@ -4,14 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Snakespeare</title>
+  <link rel="icon" href="public/favicon.png" type="image/png" />
+  <link rel="apple-touch-icon" href="public/favicon.png" />
   <link rel="preload" href="font/Inter-Variable.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/EBGaramond-Medium.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="font/OPTIEngraversOldEnglish.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="preload" href="assets/audio/lobby.aac" as="audio" />
-  <link rel="stylesheet" href="game.css?v=171" />
+  <link rel="preload" href="assets/audio/sp_scrn.mp3" as="audio" />
+  <link rel="stylesheet" href="game.css?v=177" />
 </head>
 <body>
-  <audio id="lobby-loop" loop preload="auto" playsinline muted src="assets/audio/lobby.aac"></audio>
+  <audio id="lobby-loop" loop preload="auto" playsinline src="assets/audio/lobby.aac"></audio>
+  <audio id="splash-audio" preload="auto" playsinline src="assets/audio/sp_scrn.mp3"></audio>
   <svg id="fx" aria-hidden="true" focusable="false">
     <defs>
       <filter id="chroma" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
@@ -339,8 +343,11 @@
     <p id="tutorial-steer-line">Use your mouse or WASD to<br>move the s towards n</p>
     <div id="win-flash" aria-hidden="true"></div>
   </div>
+  <div id="splash" aria-hidden="true">
+    <img id="splash-img" alt="" />
+  </div>
 
   <script src="data.js"></script>
-  <script src="game.js?v=301"></script>
+  <script src="game.js?v=313"></script>
 </body>
 </html>

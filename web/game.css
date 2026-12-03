@@ -1851,3 +1851,47 @@ h2 {
 #share-stage .epitaph-initial {
   font-family: OPTIEngraversOldEnglish, "EB Garamond", serif;
 }
+
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: #010101;
+  opacity: 1;
+  pointer-events: auto;
+}
+
+#splash.show {
+  animation: splash-veil 1.2s linear forwards;
+}
+
+#splash img {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  opacity: 0;
+  transform: scale(1);
+}
+
+#splash.show img {
+  animation: splash-art 1.2s linear forwards;
+}
+
+@keyframes splash-veil {
+  0%, 58% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes splash-art {
+  0% { opacity: 0; transform: scale(1); }
+  17% { opacity: 1; transform: scale(1.014); }
+  58% { opacity: 1; transform: scale(1.046); }
+  100% { opacity: 0; transform: scale(1.08); }
+}
