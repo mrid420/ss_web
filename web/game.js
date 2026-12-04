@@ -3142,7 +3142,6 @@
       this.lobby.volume = LOOP_VOLUME;
       this.lobby.setAttribute("playsinline", "");
       this.lobby.setAttribute("webkit-playsinline", "");
-      this.lobby.crossOrigin = "anonymous";
       this.splash = document.getElementById("splash-audio") || this.looping(this.url("sp_scrn", "mp3"));
       this.splash.loop = false;
       this.splash.preload = "auto";
@@ -3150,7 +3149,6 @@
       this.splash.volume = 1;
       this.splash.setAttribute("playsinline", "");
       this.splash.setAttribute("webkit-playsinline", "");
-      this.splash.crossOrigin = "anonymous";
       this.ambience = this.looping(this.url("tut_ambience", "m4a"));
       this.ambience.muted = true;
       this.ambience.volume = TUT_AMBIENCE_VOLUME;
@@ -3171,9 +3169,6 @@
         return el;
       });
       this.prefetch(this.bed);
-      this.prefetch(this.lobby);
-      this.prefetch(this.splash);
-      this.prefetch(this.ambience);
     }
 
     url(name, ext, folder) {
@@ -3635,7 +3630,7 @@
       this.stopBed();
       this.stopAmbience();
       this.cancelSplashFade();
-      if (SOUND_OFF || !this.sfxEnabled) return Promise.resolve(false);
+      if (SOUND_OFF) return Promise.resolve(false);
       this.splash.muted = false;
       this.splash.removeAttribute("muted");
       this.splash.volume = 1;
@@ -3766,17 +3761,21 @@
       this.lobby.currentTime = 0;
     }
 
-    pauseAll() {
+    pauseMusic() {
       this.cancelLobbyFade();
       this.armed.delete(this.lobby);
       this.armed.delete(this.ambience);
-      this.armed.delete(this.splash);
       this.blocked.delete(this.lobby);
       this.blocked.delete(this.ambience);
-      this.blocked.delete(this.splash);
       this.pauseBed();
       this.lobby.pause();
       this.ambience.pause();
+    }
+
+    pauseAll() {
+      this.pauseMusic();
+      this.armed.delete(this.splash);
+      this.blocked.delete(this.splash);
       this.splash.pause();
     }
 
@@ -3888,7 +3887,7 @@
 
     setMusicEnabled(on) {
       this.musicEnabled = on;
-      if (!on) this.pauseAll();
+      if (!on) this.pauseMusic();
     }
   }
 
@@ -4360,8 +4359,8 @@
     audio.musicEnabled = settings.music !== false;
     audio.sfxEnabled = settings.sfx !== false;
     if (!acceptMenuAudio) return;
-    if (!audio.musicEnabled) audio.pauseAll();
-    else if (!playing && !splashPlaying && !splashHolding && tutorialSeen()) audio.playLobby();
+    if (!audio.musicEnabled) audio.pauseMusic();
+    else if (!playing && !splashPlaying && tutorialSeen()) audio.playLobby();
   }
 
   function isHeld(...names) {
@@ -8122,10 +8121,6 @@
   });
 
   function resumeGameAudio() {
-    if (splashGate && !splashPlaying) {
-      if (releaseSplashHold) releaseSplashHold();
-      return;
-    }
     audio.unlock({ deferGraph: true });
     if (splashPlaying) {
       if (audio.splash.paused || audio.splash.ended) audio.playSplash();
@@ -8154,7 +8149,6 @@
       audio.pauseAll();
       return;
     }
-    if (splashGate && !splashPlaying) return;
     if (splashPlaying) {
       if (audio.splash.paused || audio.splash.ended) audio.playSplash();
       audio.ensureGraph();
@@ -8216,9 +8210,6 @@
   }
 
   let splashPlaying = false;
-  let splashHolding = false;
-  let splashGate = false;
-  let releaseSplashHold = null;
   const SPLASH_MS = 1200;
   const SPLASH_FADE_MS = 500;
 
@@ -8226,83 +8217,36 @@
     return new Promise((resolve) => {
       const splash = document.getElementById("splash");
       const img = document.getElementById("splash-img");
-      splashGate = true;
       const finish = () => {
         if (finish.done) return;
         finish.done = true;
         splashPlaying = false;
-        splashHolding = false;
-        splashGate = false;
-        releaseSplashHold = null;
         audio.stopSplash();
         if (splash) splash.remove();
         resolve();
       };
       if (!splash || !img) {
-        splashGate = false;
         resolve();
         return;
       }
       img.src = tutorialUsesTouch() ? "assets/ph_splash.jpg" : "assets/web_splash.jpg";
-      let visualStarted = false;
-      let gestureUsed = false;
-      let attemptGen = 0;
-      const wantsSfx = () => !SOUND_OFF && audio.sfxEnabled;
-      const wantsMusic = () => !SOUND_OFF && audio.musicEnabled;
-      const beginVisual = (fromHold) => {
-        if (visualStarted || finish.done) return;
-        visualStarted = true;
-        splashHolding = false;
-        releaseSplashHold = null;
-        splash.classList.remove("hold");
-        if (fromHold) splash.classList.add("from-hold");
-        if (!splash.classList.contains("show")) {
-          void splash.offsetWidth;
-          splash.classList.add("show");
-        }
+      const start = () => {
+        if (splash.classList.contains("show")) return;
+        void splash.offsetWidth;
+        splash.classList.add("show");
         splashPlaying = true;
+        if (!SOUND_OFF) audio.playSplash();
+        else audio.stopSplash();
+        if (!SOUND_OFF && audio.musicEnabled) {
+          if (tutorialSeen()) audio.armLobby();
+          else audio.armAmbience();
+        }
         setTimeout(() => {
           if (!splashPlaying) return;
-          if (wantsSfx()) audio.fadeSplashOut(SPLASH_FADE_MS);
-          if (wantsMusic() && tutorialSeen()) audio.releaseLobby();
+          if (!SOUND_OFF) audio.fadeSplashOut(SPLASH_FADE_MS);
+          if (!SOUND_OFF && audio.musicEnabled && tutorialSeen()) audio.releaseLobby();
         }, SPLASH_MS - SPLASH_FADE_MS);
         setTimeout(finish, SPLASH_MS + 80);
-      };
-      const primeMusic = () => (tutorialSeen() ? audio.armLobby() : audio.armAmbience());
-      const attempt = (fromGesture) => {
-        if (visualStarted || finish.done) return;
-        const gen = ++attemptGen;
-        const splashAttempt = wantsSfx() ? audio.playSplash() : Promise.resolve(true);
-        const musicAttempt = wantsMusic() ? primeMusic() : Promise.resolve(true);
-        if (fromGesture) audio.unlock({ deferGraph: true });
-        Promise.all([splashAttempt, musicAttempt]).then(([splashOk, musicOk]) => {
-          if (gen !== attemptGen || visualStarted || finish.done) return;
-          const splashReady = !wantsSfx() || splashOk;
-          const musicReady = !wantsMusic() || musicOk;
-          if (splashReady && musicReady) beginVisual(fromGesture);
-          else if (wantsSfx() && splashOk) beginVisual(fromGesture);
-          else {
-            gestureUsed = false;
-            hold();
-          }
-        });
-      };
-      const hold = () => {
-        if (visualStarted || finish.done || gestureUsed) return;
-        splashHolding = true;
-        splash.classList.add("hold");
-      };
-      releaseSplashHold = () => {
-        if (gestureUsed || visualStarted || finish.done) return;
-        gestureUsed = true;
-        attempt(true);
-      };
-      const start = () => {
-        if (!wantsSfx() && !wantsMusic()) {
-          beginVisual(false);
-          return;
-        }
-        attempt(false);
       };
       splash.addEventListener("animationend", (event) => {
         if (event.target === splash && event.animationName === "splash-veil") finish();
